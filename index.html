@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Phase 1 file graph</title>
+<title>pyviz graph</title>
 <style>
   html, body { margin: 0; height: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   #app { display: flex; height: 100%; }
   #cy { flex: 1; min-width: 0; background: #14161a; }
   #panel {
-    width: 320px; background: #1c1f26; color: #d8dce4; overflow-y: auto;
+    width: 340px; background: #1c1f26; color: #d8dce4; overflow-y: auto;
     border-left: 1px solid #2c313b; padding: 14px 16px; box-sizing: border-box;
     font-size: 13px; line-height: 1.5;
   }
@@ -23,9 +23,18 @@
   #panel .lines { color: #6f7a8a; }
   #panel .hint { color: #6f7a8a; }
   #panel .names { color: #b6c2d2; word-break: break-all; }
-  #legend { position: absolute; left: 12px; bottom: 12px; background: rgba(28,31,38,.9);
+  #panel .pk { color: #e6c07b; font-size: 11px; }
+  #panel .fk { color: #c98a3a; font-size: 11px; }
+  #toolbar { margin-bottom: 10px; }
+  #toolbar button {
+    font: inherit; font-size: 12px; color: #b6c2d2; background: #232833;
+    border: 1px solid #2c313b; border-radius: 3px; padding: 3px 9px; margin-right: 4px;
+    cursor: pointer;
+  }
+  #toolbar button.active { background: #2b3a55; border-color: #3f5170; color: #e6eefc; }
+  #legend { position: absolute; left: 12px; bottom: 12px; background: rgba(28,31,38,.92);
     color: #9aa4b2; font-size: 11px; padding: 8px 10px; border: 1px solid #2c313b; border-radius: 4px; }
-  #legend span { display: inline-block; margin-right: 12px; }
+  #legend div { margin: 2px 0; }
   #error { color: #e06c75; padding: 12px; }
 </style>
 </head>
@@ -33,21 +42,28 @@
 <div id="app">
   <div id="cy"></div>
   <div id="panel">
-    <h2>file graph (phase 1)</h2>
+    <h2>pyviz graph</h2>
+    <div id="toolbar">
+      view:
+      <button data-view="files">files</button>
+      <button data-view="schema">schema</button>
+      <button data-view="both">both</button>
+    </div>
     <div class="hint" id="status">loading...</div>
     <div id="detail"></div>
   </div>
 </div>
 <div id="legend">
-  <span><b style="color:#9ad0ec">solid</b> top-of-file import</span>
-  <span><b style="color:#9ad0ec">dashed</b> deferred (mid-file or function-local)</span>
+  <div><b style="color:#5b6e8c">solid blue</b> import &nbsp; <b style="color:#7f8aa0">dashed</b> deferred import</div>
+  <div><b style="color:#c98a3a">solid amber</b> foreign key &nbsp; <b style="color:#5aa0a0">dotted teal</b> uses table</div>
+  <div><b style="color:#2b3a55">box</b> file &nbsp; <b style="color:#6a4fb0">barrel</b> table</div>
 </div>
 
 <script src="vendor/dagre.min.js"></script>
 <script src="vendor/cytoscape.min.js"></script>
 <script src="vendor/cytoscape-dagre.js"></script>
 <script>
-// Swappable data source. Phase 1 reads a static graph.json (or an inlined
+// Swappable data source. Phase 1/2 read a static graph.json (or an inlined
 // window.GRAPH_DATA for the double-click variant). Phase 3 replaces this object
 // with a live socket/SSE source that streams runtime activations; nothing below
 // the source needs to change as long as load() resolves to the same JSON shape.
@@ -63,20 +79,36 @@ function createGraphSource() {
 }
 
 function toElements(graph) {
-  const nodes = graph.nodes.map(n => ({
-    data: { id: n.id, label: n.module || n.id, symbols: n.symbols },
-    classes: "file"
-  }));
-  const edges = graph.edges.map(e => ({
-    data: {
-      id: `${e.from}__${e.to}__${e.lineno}`,
-      source: e.from, target: e.to,
-      names: e.names, deferred: e.deferred, lineno: e.lineno, etype: e.type
-    },
+  const nodes = graph.nodes.map(n => {
+    if (n.kind === "table") {
+      return {
+        data: {
+          id: n.id, label: n.classname, kind: "table",
+          classname: n.classname, tablename: n.tablename,
+          columns: n.columns || [], defined_in: n.defined_in
+        },
+        classes: "table"
+      };
+    }
+    return {
+      data: { id: n.id, label: n.module || n.id, kind: "file", symbols: n.symbols },
+      classes: "file"
+    };
+  });
+  const edges = graph.edges.map(e => {
     // class names are the styling seam: a later phase toggles a "glow" class on
     // nodes and edges over time without touching this builder.
-    classes: "import" + (e.deferred ? " deferred" : "")
-  }));
+    let cls = e.type + (e.type === "import" && e.deferred ? " deferred" : "");
+    return {
+      data: {
+        id: `${e.from}__${e.to}__${e.type}__${e.lineno ?? e.via ?? ""}`,
+        source: e.from, target: e.to, etype: e.type,
+        names: e.names, deferred: e.deferred, lineno: e.lineno,
+        via: e.via, ref_table: e.ref_table
+      },
+      classes: cls
+    };
+  });
   return nodes.concat(edges);
 }
 
@@ -91,18 +123,40 @@ const STYLE = [
   { selector: "node.file:selected", style: {
       "border-color": "#e6c07b", "border-width": 2, "background-color": "#3a4a68"
   }},
+  { selector: "node.table", style: {
+      "shape": "barrel", "background-color": "#3b2f55",
+      "border-color": "#6a4fb0", "border-width": 1,
+      "label": "data(label)", "color": "#e7defc",
+      "font-size": 12, "text-valign": "center", "text-halign": "center",
+      "width": "label", "height": 30, "padding": "10px"
+  }},
+  { selector: "node.table:selected", style: {
+      "border-color": "#e6c07b", "border-width": 2, "background-color": "#4a3a6e"
+  }},
   { selector: "edge.import", style: {
       "width": 2, "line-color": "#5b6e8c", "target-arrow-color": "#5b6e8c",
       "target-arrow-shape": "triangle", "curve-style": "bezier", "arrow-scale": 0.9
   }},
   { selector: "edge.deferred", style: { "line-style": "dashed", "line-color": "#7f8aa0" }},
+  { selector: "edge.foreign_key", style: {
+      "width": 2, "line-color": "#c98a3a", "target-arrow-color": "#c98a3a",
+      "target-arrow-shape": "triangle", "curve-style": "bezier", "arrow-scale": 0.9
+  }},
+  { selector: "edge.uses_table", style: {
+      "width": 1.5, "line-color": "#5aa0a0", "line-style": "dotted",
+      "target-arrow-color": "#5aa0a0", "target-arrow-shape": "vee",
+      "curve-style": "bezier", "arrow-scale": 0.8
+  }},
   { selector: "edge:selected", style: { "line-color": "#e6c07b", "target-arrow-color": "#e6c07b" }},
-  // Phase 3 hook. Unused in Phase 1, kept so the glow attaches by class toggle.
+  { selector: ".hidden", style: { "display": "none" }},
+  // Phase 3 hook. Unused now, kept so the glow attaches by class toggle.
   { selector: ".glow", style: {
       "border-color": "#6ad08a", "line-color": "#6ad08a",
       "target-arrow-color": "#6ad08a", "border-width": 3
   }}
 ];
+
+const LAYOUT = { name: "dagre", rankDir: "TB", nodeSep: 40, rankSep: 70, padding: 30 };
 
 function esc(s) {
   return String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
@@ -123,17 +177,49 @@ function showNode(node) {
     return `<li><span class="sym">${esc(c.name)}</span> <span class="lines">L${c.lineno}-${c.end}</span>` +
       (methods ? `<br><span class="lines">methods:</span> ${methods}` : "") + "</li>";
   }).join("") + "</ul>" : '<div class="hint">none</div>';
-  document.getElementById("detail").innerHTML = html;
-  document.getElementById("status").textContent = "";
+  setDetail(html);
+}
+
+function showTable(node) {
+  const cols = node.data("columns") || [];
+  let html = `<h2>table</h2><div class="node-id">${esc(node.data("classname"))}</div>`;
+  html += `<div class="hint">tablename: ${esc(node.data("tablename"))} ` +
+          `&middot; in ${esc(node.data("defined_in"))}</div>`;
+  html += `<h3>columns (${cols.length})</h3><ul>`;
+  html += cols.map(c => {
+    const marks = [];
+    if (c.primary_key) marks.push('<span class="pk">PK</span>');
+    if (c.foreign_key) marks.push(`<span class="fk">FK &rarr; ${esc(c.foreign_key)}</span>`);
+    return `<li><span class="sym">${esc(c.name)}</span>` +
+      (marks.length ? " " + marks.join(" ") : "") + "</li>";
+  }).join("");
+  html += "</ul>";
+  setDetail(html);
 }
 
 function showEdge(edge) {
   const d = edge.data();
-  const html = `<h2>import edge</h2>` +
-    `<div class="node-id">${esc(d.source)} &rarr; ${esc(d.target)}</div>` +
-    `<h3>kind</h3><div>${esc(d.etype)}, deferred=${d.deferred}, line ${d.lineno}</div>` +
-    `<h3>imported names (${(d.names || []).length})</h3>` +
-    `<div class="names">${(d.names || []).map(esc).join(", ") || "(none)"}</div>`;
+  let html;
+  if (d.etype === "import") {
+    html = `<h2>import edge</h2>` +
+      `<div class="node-id">${esc(d.source)} &rarr; ${esc(d.target)}</div>` +
+      `<h3>kind</h3><div>import, deferred=${d.deferred}, line ${d.lineno}</div>` +
+      `<h3>imported names (${(d.names || []).length})</h3>` +
+      `<div class="names">${(d.names || []).map(esc).join(", ") || "(none)"}</div>`;
+  } else if (d.etype === "foreign_key") {
+    html = `<h2>foreign key</h2>` +
+      `<div class="node-id">${esc(d.source)} &rarr; ${esc(d.target)}</div>` +
+      `<h3>via column</h3><div>${esc(d.via)}</div>` +
+      `<h3>references table</h3><div>${esc(d.ref_table)}</div>`;
+  } else {
+    html = `<h2>uses table</h2>` +
+      `<div class="node-id">${esc(d.source)} &rarr; ${esc(d.target)}</div>` +
+      `<div class="hint">this file imports and uses the table class</div>`;
+  }
+  setDetail(html);
+}
+
+function setDetail(html) {
   document.getElementById("detail").innerHTML = html;
   document.getElementById("status").textContent = "";
 }
@@ -155,21 +241,57 @@ async function main() {
     container: document.getElementById("cy"),
     elements: toElements(graph),
     style: STYLE,
-    layout: { name: "dagre", rankDir: "TB", nodeSep: 40, rankSep: 70, padding: 30 },
+    layout: LAYOUT,
     wheelSensitivity: 0.2
   });
 
-  cy.on("tap", "node", evt => showNode(evt.target));
+  // files that use at least one table; the schema view keeps only these files.
+  const schemaFiles = new Set(
+    graph.edges.filter(e => e.type === "uses_table").map(e => e.from)
+  );
+
+  function applyView(view) {
+    cy.batch(() => {
+      cy.elements().removeClass("hidden");
+      if (view === "files") {
+        cy.elements("node.table, edge.foreign_key, edge.uses_table").addClass("hidden");
+      } else if (view === "schema") {
+        cy.elements("edge.import").addClass("hidden");
+        cy.nodes(".file").forEach(n => {
+          if (!schemaFiles.has(n.id())) n.addClass("hidden");
+        });
+      }
+      // both: nothing hidden
+    });
+    cy.elements().not(".hidden").layout(LAYOUT).run();
+    document.querySelectorAll("#toolbar button").forEach(b =>
+      b.classList.toggle("active", b.dataset.view === view));
+  }
+
+  document.querySelectorAll("#toolbar button").forEach(b =>
+    b.addEventListener("click", () => applyView(b.dataset.view)));
+
+  cy.on("tap", "node", evt => {
+    const n = evt.target;
+    if (n.data("kind") === "table") showTable(n); else showNode(n);
+  });
   cy.on("tap", "edge", evt => showEdge(evt.target));
   cy.on("tap", evt => { if (evt.target === cy) {
     document.getElementById("detail").innerHTML = "";
-    document.getElementById("status").textContent = "click a file node or an edge";
+    document.getElementById("status").textContent = "click a node or an edge";
   }});
 
   const m = graph.meta || {};
+  const files = graph.nodes.filter(n => n.kind === "file").length;
+  const tables = graph.nodes.filter(n => n.kind === "table").length;
+  const imp = graph.edges.filter(e => e.type === "import").length;
+  const fk = graph.edges.filter(e => e.type === "foreign_key").length;
+  const ut = graph.edges.filter(e => e.type === "uses_table").length;
   document.getElementById("status").textContent =
-    `${graph.nodes.length} files, ${graph.edges.length} imports. click a node or edge.`;
-  document.title = `phase ${m.phase ?? 1} file graph`;
+    `${files} files, ${tables} tables; ${imp} imports, ${fk} fks, ${ut} uses. click a node or edge.`;
+  document.title = `pyviz phase ${m.phase ?? 2} graph`;
+
+  applyView("both");
 }
 
 main();

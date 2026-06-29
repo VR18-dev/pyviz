@@ -4,7 +4,7 @@ Shared source of truth for the code-visualization tool. Chats in this project
 cannot see each other, so this file carries the decisions. Read it at the start
 of a chat. Update it at the end.
 
-Last updated: 2026-06-29 (Phase 1 build chat: parser + front-end built and verified).
+Last updated: 2026-06-29 (Phase 2 build chat: schema pass + schema view built and verified).
 
 ---
 
@@ -346,6 +346,142 @@ deferred, lineno}.
   set.
 - The browser canvas paint is unverified here (no browser in the sandbox). Serve
   the page or open index_inline.html to confirm the render.
+
+---
+
+## Phase 2 build results (2026-06-29)
+
+Phase 2 is built and verified against /mnt/project. Static only: the schema pass
+reads models.py with ast and never imports, runs, or reflects it. It extends the
+Phase 1 graph_builder; it does not fork or rewrite it. The file nodes and import
+edges from Phase 1 are byte-identical in the combined graph (verified by comparing
+the kind=file / type=import subset against the Phase 1 graph.json), so Phase 1 is
+untouched.
+
+### What was built
+
+- graph_builder.py schema pass. Same stdlib ast + pathlib, no third-party deps.
+  Detects table classes (subclass a DeclarativeBase-derived base AND define
+  __tablename__; the base itself, having no __tablename__, is excluded). Extracts
+  per-table columns from `name: Mapped[...] = mapped_column(...)` annotated
+  assignments; relationship(...) attributes are not columns. Per column it records
+  name, primary_key (mapped_column has primary_key=True), and foreign_key (the
+  table part of ForeignKey("table.col"), found by walking the mapped_column call).
+  Emits one table node per table class, foreign_key edges table->table (resolved
+  through a tablename->table map, since ForeignKey uses tablenames but node ids use
+  class names), and uses_table edges file->table (each import edge that pulls a
+  table class name out of the file that defines it, deduped per file/table). Table
+  nodes and schema edges are appended after the file nodes and import edges, which
+  are left in place.
+- verify_phase1.py scoped. Its node/import checks now filter to kind=="file" and
+  type=="import" so they still hold on the combined graph. All its original PASS
+  lines reproduce: 7 file nodes, 10 import edges, the same per-file symbol counts,
+  allocare->models still deferred=true.
+- verify_phase2.py added. Re-derives the schema targets independently and prints
+  pass/fail: the 14 table nodes (classname, tablename, column count, primary key),
+  the 14 foreign_key edges by classname and via column, zero unresolved foreign
+  keys, and the 26 uses_table edges with their per-file breakdown.
+- index.html extended. Same Cytoscape canvas, dagre layout, swappable
+  createGraphSource, and the inert .glow class seam. Adds a files / schema / both
+  view toggle. Table nodes are styled distinctly from file nodes (barrel vs box,
+  different colors), and foreign_key (amber, solid) and uses_table (teal, dotted)
+  edges distinctly from import edges, all by CSS class so Phase 3 still attaches by
+  class toggle. Clicking a table node lists its columns with PK and FK marked;
+  file-node click-to-see-functions is unchanged.
+- make_inline.py added. Regenerates index_inline.html from index.html + graph.json
+  by injecting window.GRAPH_DATA, so the inline page can no longer drift from a
+  regenerated graph. index_inline.html is no longer hand-edited.
+- Cleanup carried: removed the stray graph_builder bytecode (.pyc) and added
+  .gitignore (__pycache__/, *.pyc); placed the three vendor libs under vendor/ with
+  the dotted names the pages load (cytoscape.min.js, dagre.min.js,
+  cytoscape-dagre.js), correcting the underscore-named uploads.
+
+### Verified run output
+
+verify_phase2.py /mnt/project:
+
+    === phase 2 checks ===
+      [PASS] 14 table nodes
+      [PASS] Base excluded
+      [PASS] table classname/tablename/column counts
+      [PASS] every table pk == [id]
+      [PASS] 14 foreign_key edges
+      [PASS] foreign_key edge set
+      [PASS] zero unresolved foreign keys
+      [PASS] every fk resolves to a table node
+      [PASS] 26 uses_table edges
+      [PASS] uses_table per-file breakdown
+    OK
+
+verify_phase1.py /mnt/project still prints all seven PASS lines on the combined
+graph. The builder run reports: 7 file nodes, 14 table nodes; edges 10 import,
+14 foreign_key, 26 uses_table.
+
+Targets reproduced independently:
+- 14 tables, Base excluded, every primary key [id]. Column counts:
+  CustodianBank 4, Client 6, Portfolio 8, PortfolioCurrency 5, CustodyAccount 6,
+  CashAccount 8, Security 16, SecurityInterestDef 9, SecurityFeature 7, FxRate 8,
+  Position 24, CashBalance 10, TransactionHeader 19, TransactionMovement 20.
+- 14 foreign_key edges, the exact child->parent set, zero unresolved.
+- 26 uses_table edges: allocare.py 14, main.py 2, reconciliation.py 4,
+  verify_load.py 6, database.py 0. models.py and schemas.py also contribute 0
+  (models.py defines the tables but does not import them from itself; schemas.py
+  imports no models).
+
+Rendering was exercised headlessly: the three vendored libs load in node, the
+dagre layout registers, and a layout run positions all 21 nodes (7 file + 14
+table) at distinct finite coordinates over the 50 edges. The actual browser canvas
+paint is NOT verifiable in this sandbox; it must be eyeballed by serving index.html
+or opening index_inline.html. The HTML parses, the vendor script paths resolve, the
+app script passes node --check, and the toggle and click handlers are wired.
+
+### Contract additions (consistent with the Phase 1 contract)
+
+- Table node id is "table:" + classname, kind "table". It carries classname,
+  tablename, defined_in (the file node id), a columns list
+  ({name, primary_key, foreign_key}), and the open data bucket. This keeps table
+  ids in a separate namespace from file ids (which are paths), so the two never
+  collide.
+- foreign_key edge: {from: table:Child, to: table:Parent, type: "foreign_key",
+  via: <column>, ref_table: <tablename>}.
+- uses_table edge: {from: <file>, to: table:Class, type: "uses_table"}.
+- meta.phase is bumped to 2 and meta carries unresolved_foreign_keys. File nodes
+  and import edges keep their Phase 1 shape exactly; only additions, no mutations.
+  The single graph.json now holds kind "file" and "table" nodes and edge types
+  "import", "foreign_key", "uses_table". The edge.type discriminator the Phase 1
+  contract already defined is what let this attach without restructuring.
+
+### Build-time decisions
+
+- Resolution direction. ForeignKey carries a tablename ("clients.id"); node ids
+  are class names ("table:Client"). The pass builds a tablename->table map from the
+  table nodes and resolves through it, counting any FK whose tablename is not a
+  known table as unresolved (0 on this input).
+- uses_table is derived from the existing import edges, not from a second source
+  scan. A file uses a table iff it imports that table's class name out of the file
+  that defines it. This reuses the Phase 1 import edges and keeps the two passes
+  consistent; a file that imports only Base gets zero uses_table edges.
+- Append, do not re-sort across kinds. File nodes then table nodes; import edges
+  then foreign_key then uses_table. Each group is sorted within itself for a
+  deterministic file. This keeps the Phase 1 subset positionally stable and easy to
+  diff.
+- Schema pass always runs; it is cheap and static. On a project with no SQLAlchemy
+  models it yields zero table nodes and the graph is effectively Phase 1.
+
+### Known limitations (Phase 2)
+
+- Only SQLAlchemy 2.0 declarative is parsed: class subclassing DeclarativeBase
+  with __tablename__, columns as name: Mapped[...] = mapped_column(...). The older
+  declarative_base() factory, Column()-style attributes, table mixins, and
+  dynamically built models are not handled. Documented, not built.
+- Pydantic models are excluded by construction: they have no __tablename__, so the
+  table detector skips them. schemas.py produces no table nodes.
+- Composite primary keys and composite/named foreign-key constraints declared in
+  __table_args__ (rather than on the column) are not parsed. The test models use
+  single-column id primary keys and per-column ForeignKey, which are covered.
+- Imported names that are submodules rather than table classes are ignored for
+  uses_table (only class-name matches against the defining file count).
+- Browser canvas paint is unverified here, as in Phase 1.
 
 ---
 

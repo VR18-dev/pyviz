@@ -48,24 +48,30 @@ def main() -> int:
     root = Path(sys.argv[1] if len(sys.argv) > 1 else "/mnt/project")
     graph = build_graph(root)
 
+    # The graph now also carries Phase 2 table nodes and schema edges. The Phase 1
+    # checks below are scoped to the file/import subset so they hold unchanged on
+    # the combined graph.
+    file_nodes = [n for n in graph["nodes"] if n.get("kind") == "file"]
+    import_edges = [e for e in graph["edges"] if e.get("type") == "import"]
+
     checks = []
 
-    nodes = {n["id"] for n in graph["nodes"]}
+    nodes = {n["id"] for n in file_nodes}
     checks.append(("node set", nodes == EXPECTED_NODES,
                    f"got {sorted(nodes)}"))
 
-    non_py = [n["id"] for n in graph["nodes"] if not n["id"].endswith(".py")]
-    checks.append(("zero non-.py nodes", not non_py, f"non-py: {non_py}"))
+    non_py = [n["id"] for n in file_nodes if not n["id"].endswith(".py")]
+    checks.append(("zero non-.py file nodes", not non_py, f"non-py: {non_py}"))
 
-    edges = {(e["from"], e["to"]) for e in graph["edges"]}
+    edges = {(e["from"], e["to"]) for e in import_edges}
     checks.append(("edge set", edges == EXPECTED_EDGES,
                    f"missing {EXPECTED_EDGES - edges} extra {edges - EXPECTED_EDGES}"))
-    checks.append(("edge count == 10", len(graph["edges"]) == 10,
-                   f"got {len(graph['edges'])}"))
+    checks.append(("edge count == 10", len(import_edges) == 10,
+                   f"got {len(import_edges)}"))
 
     sym_ok = True
     sym_detail = []
-    by_id = {n["id"]: n for n in graph["nodes"]}
+    by_id = {n["id"]: n for n in file_nodes}
     for fid, (ef, ec) in EXPECTED_SYMBOLS.items():
         n = by_id.get(fid, {"symbols": {"functions": [], "classes": []}})
         gf = len(n["symbols"]["functions"])
@@ -75,7 +81,7 @@ def main() -> int:
             sym_detail.append(f"{fid}: got ({gf},{gc}) want ({ef},{ec})")
     checks.append(("per-file symbol counts", sym_ok, "; ".join(sym_detail)))
 
-    deferred = {(e["from"], e["to"]): e["deferred"] for e in graph["edges"]}
+    deferred = {(e["from"], e["to"]): e["deferred"] for e in import_edges}
     am = deferred.get(("allocare.py", "models.py"))
     checks.append(("allocare->models deferred=true", am is True, f"got {am}"))
     others_false = all(

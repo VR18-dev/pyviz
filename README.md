@@ -1,26 +1,36 @@
-# pyviz Phase 1: static file-import graph
+# pyviz: static file-import graph + schema view
 
-Parses a Python project and renders its files and imports as an interactive
-graph in the browser. Static only: the parser reads source with `ast` and never
-imports or runs the target code.
+Parses a Python project and renders its files, imports, and database schema as an
+interactive graph in the browser. Static only: the parser reads source with `ast`
+and never imports, runs, or connects to anything.
 
-This is Phase 1 of a three-phase plan. See DECISIONS.md for the full plan, the
-data-model contract, and the build results. Phases 2 (schema view) and 3 (the
-runtime glow) are not built here and attach to the same graph.json contract.
+This is Phases 1 and 2 of a three-phase plan. See DECISIONS.md for the full plan,
+the data-model contract, and the build results. Phase 3 (the runtime glow) is not
+built here and attaches to the same graph.json contract.
+
+- Phase 1 (static, file level): file nodes with their functions and classes, and
+  the import edges between project files.
+- Phase 2 (static, schema level): table nodes from a SQLAlchemy 2.0 models file,
+  foreign-key edges between tables, and uses_table edges from each file to the
+  tables it imports. Same graph.json, new node and edge kinds.
 
 ## Files
 
     graph_builder.py     parser and graph builder (stdlib ast + pathlib only)
-    verify_phase1.py     checks the output against the acceptance targets
+    verify_phase1.py     checks file/import targets (scoped to kind=file / type=import)
+    verify_phase2.py     checks schema targets (tables, foreign keys, uses_table)
+    make_inline.py       regenerates index_inline.html from index.html + graph.json
     index.html           front-end, fetches graph.json (must be served)
     index_inline.html    same page with graph.json inlined (opens by double-click)
     vendor/              cytoscape, dagre, cytoscape-dagre (no CDN, no build)
     graph.json           sample output generated from /mnt/project
-    DECISIONS.md         plan, contract, and Phase 1 build results
+    DECISIONS.md         plan, contract, and build results
+    .gitignore           keeps __pycache__/ and *.pyc out of the repo
 
 ## Generate graph.json
 
-No dependencies beyond the standard library.
+No dependencies beyond the standard library. The schema pass runs automatically;
+a project with no SQLAlchemy models simply yields zero table nodes.
 
     python graph_builder.py /path/to/project -o graph.json
 
@@ -41,26 +51,69 @@ carries graph.json inlined, so it does not fetch anything. The shipped index.htm
 still loads graph.json through the swappable data source, which is the seam a
 later phase replaces with a live stream.
 
-In the page: click a file node to see its functions and classes with line ranges
-in the side panel. Click an edge to see its imported names and whether it is
-deferred. Solid edges are top-of-file imports, dashed edges are deferred
-(mid-file or function-local).
+In the page:
+
+- View toggle (top of the side panel): files, schema, or both.
+  - files: file nodes and import edges (Phase 1).
+  - schema: table nodes and foreign-key edges, plus the files that use tables and
+    their uses_table edges. Files that use no table are hidden in this view.
+  - both: everything.
+- Click a file node to see its functions and classes with line ranges.
+- Click a table node to see its columns, with primary keys (PK) and foreign keys
+  (FK to the referenced table) marked.
+- Click an edge to see its detail: imported names and deferred flag for imports,
+  the via column and referenced table for foreign keys, the file/table pair for
+  uses_table.
+- Legend: solid blue import, dashed deferred import, solid amber foreign key,
+  dotted teal uses_table; box = file, barrel = table.
+
+## Regenerate the inline page
+
+index_inline.html must never be hand-edited. After regenerating graph.json (or
+editing index.html), rebuild the inline page so the two stay in sync:
+
+    python make_inline.py
+
+It reads index.html as the template and injects the current graph.json as
+window.GRAPH_DATA.
 
 ## Verify
 
     python verify_phase1.py /mnt/project
+    python verify_phase2.py /mnt/project
 
-It re-derives the node set, edge set, per-file symbol counts, and deferred flags
-and prints a pass/fail line per check, then OK or FAIL. It also dumps every
-import the walk found, internal and external, so you can see the parser descends
-into function bodies.
+verify_phase1 re-derives the file node set, import edge set, per-file symbol
+counts, and deferred flags (scoped to the file/import part of the combined graph),
+and prints a pass/fail line per check. It also dumps every import the walk found,
+internal and external, so you can see the parser descends into function bodies.
+
+verify_phase2 re-derives the 14 table nodes (classname, tablename, column count,
+primary key), the 14 foreign-key edges, and the 26 uses_table edges with their
+per-file breakdown, and prints a pass/fail line per check.
+
+## Cleanup carried in this build
+
+- Removed a stray graph_builder compiled bytecode file and added .gitignore so
+  __pycache__/ and *.pyc are never committed.
+- Vendor libraries live under vendor/ with the dotted names index.html expects:
+  cytoscape.min.js, dagre.min.js, cytoscape-dagre.js.
+- index_inline.html is now generated by make_inline.py from index.html and
+  graph.json, so it cannot drift from a regenerated graph.
 
 ## Limits
 
+- Schema parsing handles only SQLAlchemy 2.0 declarative style: a class that
+  subclasses DeclarativeBase and defines __tablename__, with columns written as
+  name: Mapped[...] = mapped_column(...). The older declarative_base() factory,
+  Column()-style attributes, and dynamically built models are not parsed.
+- Pydantic models (schemas.py here) are API response models, not tables, and are
+  excluded. They are ordinary classes with no __tablename__, so the table
+  detector skips them.
 - Dynamically built imports (importlib, computed __import__) are invisible to a
   static parser. Documented, not handled here.
 - The target directory is treated as the import root. A src/ layout needs the
   root pointed at the source dir.
 - The browser canvas paint is not verifiable headlessly. The graph data, the
-  library wiring, and the layout run are verified; the visual render must be
-  eyeballed by serving the page or opening index_inline.html.
+  library wiring, and a dagre layout run over the combined graph are verified;
+  the visual render must be eyeballed by serving the page or opening
+  index_inline.html.

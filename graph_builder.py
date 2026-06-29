@@ -210,18 +210,200 @@ def _edge(src: str, dst: str, names: list[str], deferred: bool, lineno: int) -> 
     }
 
 
+# --- Phase 2: static schema pass (SQLAlchemy 2.0 declarative) ---------------
+#
+# Reads the ORM models from source with ast. No import, no DB connection, no
+# reflection. Detects table classes, their columns, foreign keys, and which
+# files use which tables, and emits table nodes plus foreign_key and uses_table
+# edges into the same graph. Only the 2.0 declarative style is handled:
+# `class Base(DeclarativeBase)`, `name: Mapped[...] = mapped_column(...)`,
+# `ForeignKey("table.col")`.
+
+
+def _call_func_name(node: ast.AST) -> str | None:
+    """Function name of a call: foo(...) -> 'foo', mod.foo(...) -> 'foo'."""
+    if not isinstance(node, ast.Call):
+        return None
+    f = node.func
+    if isinstance(f, ast.Name):
+        return f.id
+    if isinstance(f, ast.Attribute):
+        return f.attr
+    return None
+
+
+def _string_const(node: ast.AST | None) -> str | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return None
+
+
+def _declarative_base_names(tree: ast.Module) -> set[str]:
+    """Classes that ARE the declarative base, i.e. directly subclass
+    DeclarativeBase. The base is not a table; tables subclass one of these names
+    and add __tablename__. Older declarative_base() factory style is not handled.
+    """
+    names = set()
+    for stmt in tree.body:
+        if not isinstance(stmt, ast.ClassDef):
+            continue
+        for b in stmt.bases:
+            if isinstance(b, ast.Name) and b.id == "DeclarativeBase":
+                names.add(stmt.name)
+            elif isinstance(b, ast.Attribute) and b.attr == "DeclarativeBase":
+                names.add(stmt.name)
+    return names
+
+
+def _tablename_of(cls: ast.ClassDef) -> str | None:
+    """The __tablename__ = "..." string in a class body, or None if absent."""
+    for stmt in cls.body:
+        if isinstance(stmt, ast.Assign):
+            for t in stmt.targets:
+                if isinstance(t, ast.Name) and t.id == "__tablename__":
+                    return _string_const(stmt.value)
+        elif isinstance(stmt, ast.AnnAssign):
+            if isinstance(stmt.target, ast.Name) and stmt.target.id == "__tablename__":
+                return _string_const(stmt.value)
+    return None
+
+
+def _foreign_key_table(call: ast.Call) -> str | None:
+    """If a mapped_column(...) call contains ForeignKey("table.col"), return the
+    table part. Walks the whole call so ForeignKey may sit in any position."""
+    for sub in ast.walk(call):
+        if isinstance(sub, ast.Call) and _call_func_name(sub) == "ForeignKey":
+            for arg in sub.args:
+                s = _string_const(arg)
+                if s:
+                    return s.split(".", 1)[0] if "." in s else s
+    return None
+
+
+def _has_primary_key(call: ast.Call) -> bool:
+    for kw in call.keywords:
+        if (kw.arg == "primary_key"
+                and isinstance(kw.value, ast.Constant)
+                and kw.value.value is True):
+            return True
+    return False
+
+
+def extract_columns(cls: ast.ClassDef) -> list[dict]:
+    """Columns of a table class: annotated assignments whose value is a
+    mapped_column(...) call. relationship(...) attributes are not columns and are
+    excluded. Order follows source order."""
+    cols = []
+    for stmt in cls.body:
+        if not isinstance(stmt, ast.AnnAssign):
+            continue
+        if not isinstance(stmt.target, ast.Name):
+            continue
+        if _call_func_name(stmt.value) != "mapped_column":
+            continue
+        cols.append({
+            "name": stmt.target.id,
+            "primary_key": _has_primary_key(stmt.value),
+            "foreign_key": _foreign_key_table(stmt.value),
+        })
+    return cols
+
+
+def extract_tables(tree: ast.Module, node_id: str) -> list[dict]:
+    """Table classes in one file: subclass a declarative base AND define
+    __tablename__. The declarative base itself is excluded (no __tablename__)."""
+    base_names = _declarative_base_names(tree)
+    tables = []
+    for stmt in tree.body:
+        if not isinstance(stmt, ast.ClassDef):
+            continue
+        if stmt.name in base_names:
+            continue
+        base_ids = {b.id for b in stmt.bases if isinstance(b, ast.Name)}
+        if not (base_ids & base_names):
+            continue
+        tablename = _tablename_of(stmt)
+        if tablename is None:
+            continue
+        tables.append({
+            "id": f"table:{stmt.name}",
+            "kind": "table",
+            "classname": stmt.name,
+            "tablename": tablename,
+            "defined_in": node_id,
+            "columns": extract_columns(stmt),
+            "data": {},
+        })
+    return tables
+
+
+def schema_edges(table_nodes: list[dict],
+                 import_edges: list[dict]) -> tuple[list[dict], list[dict], int]:
+    """Build foreign_key edges (table -> table) and uses_table edges
+    (file -> table). Returns (fk_edges, uses_edges, unresolved_fk_count).
+
+    foreign_key: each column with a ForeignKey resolves its referenced tablename
+    to the owning table node. ForeignKey uses tablenames, node ids use class
+    names, so resolution goes through the tablename -> table map.
+
+    uses_table: for each import edge that pulls a table class name out of the
+    file that defines that table, the importing file is recorded as using it.
+    Deduped per (file, table). A file importing only Base gets none.
+    """
+    by_classname = {t["classname"]: t for t in table_nodes}
+    by_tablename = {t["tablename"]: t for t in table_nodes}
+
+    fk_edges = []
+    unresolved = 0
+    for t in table_nodes:
+        for col in t["columns"]:
+            ref = col["foreign_key"]
+            if ref is None:
+                continue
+            parent = by_tablename.get(ref)
+            if parent is None:
+                unresolved += 1
+                continue
+            fk_edges.append({
+                "from": t["id"],
+                "to": parent["id"],
+                "type": "foreign_key",
+                "via": col["name"],
+                "ref_table": ref,
+            })
+
+    seen = set()
+    use_edges = []
+    for e in import_edges:
+        for name in e.get("names", []):
+            t = by_classname.get(name)
+            if t is None or t["defined_in"] != e["to"]:
+                continue
+            key = (e["from"], t["id"])
+            if key in seen:
+                continue
+            seen.add(key)
+            use_edges.append({"from": e["from"], "to": t["id"], "type": "uses_table"})
+
+    fk_edges.sort(key=lambda x: (x["from"], x["to"], x["via"]))
+    use_edges.sort(key=lambda x: (x["from"], x["to"]))
+    return fk_edges, use_edges, unresolved
+
+
 def build_graph(root: Path) -> dict:
     root = root.resolve()
     files = discover_py_files(root)
     index = build_module_index(root, files)
 
     nodes = []
-    edges = []
+    import_edges = []
+    trees: dict[str, ast.Module] = {}
     for f in files:
         rel = f.relative_to(root)
         node_id = rel.as_posix()
         source = f.read_text(encoding="utf-8")
         tree = ast.parse(source, filename=str(f))
+        trees[node_id] = tree
 
         header_ids = header_import_ids(tree)
         nodes.append({
@@ -231,17 +413,28 @@ def build_graph(root: Path) -> dict:
             "symbols": extract_symbols(tree),
             "data": {},
         })
-        edges.extend(collect_edges(tree, node_id, rel.parts, index, header_ids))
+        import_edges.extend(collect_edges(tree, node_id, rel.parts, index, header_ids))
 
-    edges.sort(key=lambda e: (e["from"], e["to"], e["lineno"]))
+    import_edges.sort(key=lambda e: (e["from"], e["to"], e["lineno"]))
+
+    # Phase 2 schema pass. File nodes and import edges above are not touched; the
+    # table nodes and schema edges are appended, so the Phase 1 portion of the
+    # graph is unchanged.
+    table_nodes: list[dict] = []
+    for node_id in sorted(trees):
+        table_nodes.extend(extract_tables(trees[node_id], node_id))
+    table_nodes.sort(key=lambda t: t["classname"])
+    fk_edges, use_edges, unresolved_fk = schema_edges(table_nodes, import_edges)
+
     return {
         "meta": {
             "project_root": str(root),
             "generated_at": datetime.now(timezone.utc).isoformat(),
-            "phase": 1,
+            "phase": 2,
+            "unresolved_foreign_keys": unresolved_fk,
         },
-        "nodes": nodes,
-        "edges": edges,
+        "nodes": nodes + table_nodes,
+        "edges": import_edges + fk_edges + use_edges,
     }
 
 
@@ -259,7 +452,14 @@ def main(argv: list[str] | None = None) -> int:
 
     graph = build_graph(root)
     Path(args.output).write_text(json.dumps(graph, indent=2), encoding="utf-8")
-    print(f"wrote {args.output}: {len(graph['nodes'])} nodes, {len(graph['edges'])} edges")
+    files = sum(1 for n in graph["nodes"] if n["kind"] == "file")
+    tables = sum(1 for n in graph["nodes"] if n["kind"] == "table")
+    et: dict[str, int] = {}
+    for e in graph["edges"]:
+        et[e["type"]] = et.get(e["type"], 0) + 1
+    edge_summary = ", ".join(f"{et[k]} {k}" for k in sorted(et))
+    print(f"wrote {args.output}: {files} file nodes, {tables} table nodes; "
+          f"edges: {edge_summary or 'none'}")
     return 0
 
 

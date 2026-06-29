@@ -1,8 +1,9 @@
 {
   "meta": {
-    "project_root": "/Users/vr18/Desktop/Personal Projects/mini-pms",
-    "generated_at": "2026-06-29T01:07:42.251890+00:00",
-    "phase": 1
+    "project_root": "/mnt/project",
+    "generated_at": "2026-06-29T13:54:40.865833+00:00",
+    "phase": 2,
+    "unresolved_foreign_keys": 0
   },
   "nodes": [
     {
@@ -364,6 +365,896 @@
         "classes": []
       },
       "data": {}
+    },
+    {
+      "id": "table:CashAccount",
+      "kind": "table",
+      "classname": "CashAccount",
+      "tablename": "cash_accounts",
+      "defined_in": "models.py",
+      "columns": [
+        {
+          "name": "id",
+          "primary_key": true,
+          "foreign_key": null
+        },
+        {
+          "name": "tenant_id",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "portfolio_id",
+          "primary_key": false,
+          "foreign_key": "portfolios"
+        },
+        {
+          "name": "account_code",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "idtf_system",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "currency",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "start_date",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "expiry_date",
+          "primary_key": false,
+          "foreign_key": null
+        }
+      ],
+      "data": {}
+    },
+    {
+      "id": "table:CashBalance",
+      "kind": "table",
+      "classname": "CashBalance",
+      "tablename": "cash_balances",
+      "defined_in": "models.py",
+      "columns": [
+        {
+          "name": "id",
+          "primary_key": true,
+          "foreign_key": null
+        },
+        {
+          "name": "tenant_id",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "cash_account_id",
+          "primary_key": false,
+          "foreign_key": "cash_accounts"
+        },
+        {
+          "name": "balance_date",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "currency",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "amount",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "value_reference_ccy",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "fx_rate",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "provider",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "loaded_at",
+          "primary_key": false,
+          "foreign_key": null
+        }
+      ],
+      "data": {}
+    },
+    {
+      "id": "table:Client",
+      "kind": "table",
+      "classname": "Client",
+      "tablename": "clients",
+      "defined_in": "models.py",
+      "columns": [
+        {
+          "name": "id",
+          "primary_key": true,
+          "foreign_key": null
+        },
+        {
+          "name": "tenant_id",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "name",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "client_type",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "external_ref",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "is_synthetic",
+          "primary_key": false,
+          "foreign_key": null
+        }
+      ],
+      "data": {}
+    },
+    {
+      "id": "table:CustodianBank",
+      "kind": "table",
+      "classname": "CustodianBank",
+      "tablename": "custodian_banks",
+      "defined_in": "models.py",
+      "columns": [
+        {
+          "name": "id",
+          "primary_key": true,
+          "foreign_key": null
+        },
+        {
+          "name": "name",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "bic",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "country",
+          "primary_key": false,
+          "foreign_key": null
+        }
+      ],
+      "data": {}
+    },
+    {
+      "id": "table:CustodyAccount",
+      "kind": "table",
+      "classname": "CustodyAccount",
+      "tablename": "custody_accounts",
+      "defined_in": "models.py",
+      "columns": [
+        {
+          "name": "id",
+          "primary_key": true,
+          "foreign_key": null
+        },
+        {
+          "name": "tenant_id",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "portfolio_id",
+          "primary_key": false,
+          "foreign_key": "portfolios"
+        },
+        {
+          "name": "account_code",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "custodian_label",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "comment",
+          "primary_key": false,
+          "foreign_key": null
+        }
+      ],
+      "data": {}
+    },
+    {
+      "id": "table:FxRate",
+      "kind": "table",
+      "classname": "FxRate",
+      "tablename": "fx_rates",
+      "defined_in": "models.py",
+      "columns": [
+        {
+          "name": "id",
+          "primary_key": true,
+          "foreign_key": null
+        },
+        {
+          "name": "currency",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "rate_date",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "exchange_rate",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "price_type",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "ts_type",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "main_market",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "provider",
+          "primary_key": false,
+          "foreign_key": null
+        }
+      ],
+      "data": {}
+    },
+    {
+      "id": "table:Portfolio",
+      "kind": "table",
+      "classname": "Portfolio",
+      "tablename": "portfolios",
+      "defined_in": "models.py",
+      "columns": [
+        {
+          "name": "id",
+          "primary_key": true,
+          "foreign_key": null
+        },
+        {
+          "name": "tenant_id",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "portfolio_code",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "reference_currency",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "pfo_type",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "opened_on",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "client_id",
+          "primary_key": false,
+          "foreign_key": "clients"
+        },
+        {
+          "name": "custodian_id",
+          "primary_key": false,
+          "foreign_key": "custodian_banks"
+        }
+      ],
+      "data": {}
+    },
+    {
+      "id": "table:PortfolioCurrency",
+      "kind": "table",
+      "classname": "PortfolioCurrency",
+      "tablename": "portfolio_currencies",
+      "defined_in": "models.py",
+      "columns": [
+        {
+          "name": "id",
+          "primary_key": true,
+          "foreign_key": null
+        },
+        {
+          "name": "tenant_id",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "portfolio_id",
+          "primary_key": false,
+          "foreign_key": "portfolios"
+        },
+        {
+          "name": "start_date",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "currency",
+          "primary_key": false,
+          "foreign_key": null
+        }
+      ],
+      "data": {}
+    },
+    {
+      "id": "table:Position",
+      "kind": "table",
+      "classname": "Position",
+      "tablename": "positions",
+      "defined_in": "models.py",
+      "columns": [
+        {
+          "name": "id",
+          "primary_key": true,
+          "foreign_key": null
+        },
+        {
+          "name": "tenant_id",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "custody_account_id",
+          "primary_key": false,
+          "foreign_key": "custody_accounts"
+        },
+        {
+          "name": "security_id",
+          "primary_key": false,
+          "foreign_key": "securities"
+        },
+        {
+          "name": "valuation_date",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "inventory_type",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "quantity",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "investment_currency",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "market_price",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "market_price_date",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "market_value_local",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "accrued_interest_local",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "value_local",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "value_reference_ccy",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "fx_rate",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "av_price_currency",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "av_acquisition_price",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "av_local",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "av_ref",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "bv_price_currency",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "bv_acquisition_price",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "bv_local",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "provider",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "loaded_at",
+          "primary_key": false,
+          "foreign_key": null
+        }
+      ],
+      "data": {}
+    },
+    {
+      "id": "table:Security",
+      "kind": "table",
+      "classname": "Security",
+      "tablename": "securities",
+      "defined_in": "models.py",
+      "columns": [
+        {
+          "name": "id",
+          "primary_key": true,
+          "foreign_key": null
+        },
+        {
+          "name": "allocare_asset_id",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "isin",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "valor",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "wkn",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "cusip",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "sedol",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "bloomberg",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "ticker",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "name",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "currency",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "asset_category_code",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "investment_type_code",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "asset_class",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "instrument_country",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "provider",
+          "primary_key": false,
+          "foreign_key": null
+        }
+      ],
+      "data": {}
+    },
+    {
+      "id": "table:SecurityFeature",
+      "kind": "table",
+      "classname": "SecurityFeature",
+      "tablename": "security_features",
+      "defined_in": "models.py",
+      "columns": [
+        {
+          "name": "id",
+          "primary_key": true,
+          "foreign_key": null
+        },
+        {
+          "name": "security_id",
+          "primary_key": false,
+          "foreign_key": "securities"
+        },
+        {
+          "name": "feature_type",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "start_date",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "end_date",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "feature_price_ccy",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "feature_price",
+          "primary_key": false,
+          "foreign_key": null
+        }
+      ],
+      "data": {}
+    },
+    {
+      "id": "table:SecurityInterestDef",
+      "kind": "table",
+      "classname": "SecurityInterestDef",
+      "tablename": "security_interest_defs",
+      "defined_in": "models.py",
+      "columns": [
+        {
+          "name": "id",
+          "primary_key": true,
+          "foreign_key": null
+        },
+        {
+          "name": "security_id",
+          "primary_key": false,
+          "foreign_key": "securities"
+        },
+        {
+          "name": "interest_type",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "accrual_date",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "first_interest_pay",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "last_interest_pay",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "end_interest_pay",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "interest_ccy",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "interest_rate",
+          "primary_key": false,
+          "foreign_key": null
+        }
+      ],
+      "data": {}
+    },
+    {
+      "id": "table:TransactionHeader",
+      "kind": "table",
+      "classname": "TransactionHeader",
+      "tablename": "transaction_headers",
+      "defined_in": "models.py",
+      "columns": [
+        {
+          "name": "id",
+          "primary_key": true,
+          "foreign_key": null
+        },
+        {
+          "name": "tenant_id",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "portfolio_id",
+          "primary_key": false,
+          "foreign_key": "portfolios"
+        },
+        {
+          "name": "reference",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "external_reference",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "transaction_type_code",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "transaction_type_label",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "txn_class",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "trade_date",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "value_date",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "stock_exchange",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "broker",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "counterparty",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "comment",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "status_code",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "reversal_type",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "ccy_proceeds",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "value_proceeds",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "loaded_at",
+          "primary_key": false,
+          "foreign_key": null
+        }
+      ],
+      "data": {}
+    },
+    {
+      "id": "table:TransactionMovement",
+      "kind": "table",
+      "classname": "TransactionMovement",
+      "tablename": "transaction_movements",
+      "defined_in": "models.py",
+      "columns": [
+        {
+          "name": "id",
+          "primary_key": true,
+          "foreign_key": null
+        },
+        {
+          "name": "tenant_id",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "header_id",
+          "primary_key": false,
+          "foreign_key": "transaction_headers"
+        },
+        {
+          "name": "seq",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "movement_type_code",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "movement_type_label",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "is_principal",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "security_id",
+          "primary_key": false,
+          "foreign_key": "securities"
+        },
+        {
+          "name": "cash_account_id",
+          "primary_key": false,
+          "foreign_key": "cash_accounts"
+        },
+        {
+          "name": "idtf",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "idtf_system",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "account_identifier",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "quantity",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "price_currency",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "price_type",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "price",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "value_in_price_ccy",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "price_account_ccy",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "fx_rate",
+          "primary_key": false,
+          "foreign_key": null
+        },
+        {
+          "name": "comment",
+          "primary_key": false,
+          "foreign_key": null
+        }
+      ],
+      "data": {}
     }
   ],
   "edges": [
@@ -495,6 +1386,234 @@
       ],
       "deferred": false,
       "lineno": 21
+    },
+    {
+      "from": "table:CashAccount",
+      "to": "table:Portfolio",
+      "type": "foreign_key",
+      "via": "portfolio_id",
+      "ref_table": "portfolios"
+    },
+    {
+      "from": "table:CashBalance",
+      "to": "table:CashAccount",
+      "type": "foreign_key",
+      "via": "cash_account_id",
+      "ref_table": "cash_accounts"
+    },
+    {
+      "from": "table:CustodyAccount",
+      "to": "table:Portfolio",
+      "type": "foreign_key",
+      "via": "portfolio_id",
+      "ref_table": "portfolios"
+    },
+    {
+      "from": "table:Portfolio",
+      "to": "table:Client",
+      "type": "foreign_key",
+      "via": "client_id",
+      "ref_table": "clients"
+    },
+    {
+      "from": "table:Portfolio",
+      "to": "table:CustodianBank",
+      "type": "foreign_key",
+      "via": "custodian_id",
+      "ref_table": "custodian_banks"
+    },
+    {
+      "from": "table:PortfolioCurrency",
+      "to": "table:Portfolio",
+      "type": "foreign_key",
+      "via": "portfolio_id",
+      "ref_table": "portfolios"
+    },
+    {
+      "from": "table:Position",
+      "to": "table:CustodyAccount",
+      "type": "foreign_key",
+      "via": "custody_account_id",
+      "ref_table": "custody_accounts"
+    },
+    {
+      "from": "table:Position",
+      "to": "table:Security",
+      "type": "foreign_key",
+      "via": "security_id",
+      "ref_table": "securities"
+    },
+    {
+      "from": "table:SecurityFeature",
+      "to": "table:Security",
+      "type": "foreign_key",
+      "via": "security_id",
+      "ref_table": "securities"
+    },
+    {
+      "from": "table:SecurityInterestDef",
+      "to": "table:Security",
+      "type": "foreign_key",
+      "via": "security_id",
+      "ref_table": "securities"
+    },
+    {
+      "from": "table:TransactionHeader",
+      "to": "table:Portfolio",
+      "type": "foreign_key",
+      "via": "portfolio_id",
+      "ref_table": "portfolios"
+    },
+    {
+      "from": "table:TransactionMovement",
+      "to": "table:CashAccount",
+      "type": "foreign_key",
+      "via": "cash_account_id",
+      "ref_table": "cash_accounts"
+    },
+    {
+      "from": "table:TransactionMovement",
+      "to": "table:Security",
+      "type": "foreign_key",
+      "via": "security_id",
+      "ref_table": "securities"
+    },
+    {
+      "from": "table:TransactionMovement",
+      "to": "table:TransactionHeader",
+      "type": "foreign_key",
+      "via": "header_id",
+      "ref_table": "transaction_headers"
+    },
+    {
+      "from": "allocare.py",
+      "to": "table:CashAccount",
+      "type": "uses_table"
+    },
+    {
+      "from": "allocare.py",
+      "to": "table:CashBalance",
+      "type": "uses_table"
+    },
+    {
+      "from": "allocare.py",
+      "to": "table:Client",
+      "type": "uses_table"
+    },
+    {
+      "from": "allocare.py",
+      "to": "table:CustodianBank",
+      "type": "uses_table"
+    },
+    {
+      "from": "allocare.py",
+      "to": "table:CustodyAccount",
+      "type": "uses_table"
+    },
+    {
+      "from": "allocare.py",
+      "to": "table:FxRate",
+      "type": "uses_table"
+    },
+    {
+      "from": "allocare.py",
+      "to": "table:Portfolio",
+      "type": "uses_table"
+    },
+    {
+      "from": "allocare.py",
+      "to": "table:PortfolioCurrency",
+      "type": "uses_table"
+    },
+    {
+      "from": "allocare.py",
+      "to": "table:Position",
+      "type": "uses_table"
+    },
+    {
+      "from": "allocare.py",
+      "to": "table:Security",
+      "type": "uses_table"
+    },
+    {
+      "from": "allocare.py",
+      "to": "table:SecurityFeature",
+      "type": "uses_table"
+    },
+    {
+      "from": "allocare.py",
+      "to": "table:SecurityInterestDef",
+      "type": "uses_table"
+    },
+    {
+      "from": "allocare.py",
+      "to": "table:TransactionHeader",
+      "type": "uses_table"
+    },
+    {
+      "from": "allocare.py",
+      "to": "table:TransactionMovement",
+      "type": "uses_table"
+    },
+    {
+      "from": "main.py",
+      "to": "table:Client",
+      "type": "uses_table"
+    },
+    {
+      "from": "main.py",
+      "to": "table:Portfolio",
+      "type": "uses_table"
+    },
+    {
+      "from": "reconciliation.py",
+      "to": "table:Portfolio",
+      "type": "uses_table"
+    },
+    {
+      "from": "reconciliation.py",
+      "to": "table:Position",
+      "type": "uses_table"
+    },
+    {
+      "from": "reconciliation.py",
+      "to": "table:TransactionHeader",
+      "type": "uses_table"
+    },
+    {
+      "from": "reconciliation.py",
+      "to": "table:TransactionMovement",
+      "type": "uses_table"
+    },
+    {
+      "from": "verify_load.py",
+      "to": "table:CashBalance",
+      "type": "uses_table"
+    },
+    {
+      "from": "verify_load.py",
+      "to": "table:Client",
+      "type": "uses_table"
+    },
+    {
+      "from": "verify_load.py",
+      "to": "table:Portfolio",
+      "type": "uses_table"
+    },
+    {
+      "from": "verify_load.py",
+      "to": "table:Position",
+      "type": "uses_table"
+    },
+    {
+      "from": "verify_load.py",
+      "to": "table:Security",
+      "type": "uses_table"
+    },
+    {
+      "from": "verify_load.py",
+      "to": "table:TransactionHeader",
+      "type": "uses_table"
     }
   ]
 }
