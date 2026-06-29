@@ -1,0 +1,500 @@
+{
+  "meta": {
+    "project_root": "/Users/vr18/Desktop/Personal Projects/mini-pms",
+    "generated_at": "2026-06-29T01:07:42.251890+00:00",
+    "phase": 1
+  },
+  "nodes": [
+    {
+      "id": "allocare.py",
+      "module": "allocare",
+      "kind": "file",
+      "symbols": {
+        "functions": [
+          {
+            "name": "map_asset_class",
+            "lineno": 64,
+            "end": 74
+          },
+          {
+            "name": "txn_type",
+            "lineno": 109,
+            "end": 112
+          },
+          {
+            "name": "move_label",
+            "lineno": 115,
+            "end": 118
+          },
+          {
+            "name": "_s",
+            "lineno": 123,
+            "end": 124
+          },
+          {
+            "name": "parse_date",
+            "lineno": 127,
+            "end": 134
+          },
+          {
+            "name": "parse_dec",
+            "lineno": 137,
+            "end": 144
+          },
+          {
+            "name": "read_gdf",
+            "lineno": 147,
+            "end": 171
+          },
+          {
+            "name": "_portfolio_to_tenant",
+            "lineno": 197,
+            "end": 198
+          },
+          {
+            "name": "load_corner",
+            "lineno": 201,
+            "end": 503
+          },
+          {
+            "name": "positions_as_of",
+            "lineno": 508,
+            "end": 524
+          },
+          {
+            "name": "balances_as_of",
+            "lineno": 527,
+            "end": 543
+          }
+        ],
+        "classes": [
+          {
+            "name": "LoadReport",
+            "lineno": 186,
+            "end": 194,
+            "methods": [
+              "__init__",
+              "bump"
+            ]
+          }
+        ]
+      },
+      "data": {}
+    },
+    {
+      "id": "database.py",
+      "module": "database",
+      "kind": "file",
+      "symbols": {
+        "functions": [
+          {
+            "name": "init_db",
+            "lineno": 15,
+            "end": 18
+          },
+          {
+            "name": "get_db",
+            "lineno": 21,
+            "end": 26
+          }
+        ],
+        "classes": []
+      },
+      "data": {}
+    },
+    {
+      "id": "main.py",
+      "module": "main",
+      "kind": "file",
+      "symbols": {
+        "functions": [
+          {
+            "name": "require_api_key",
+            "lineno": 33,
+            "end": 35
+          },
+          {
+            "name": "_startup",
+            "lineno": 39,
+            "end": 40
+          },
+          {
+            "name": "health",
+            "lineno": 44,
+            "end": 50
+          },
+          {
+            "name": "_find_files",
+            "lineno": 53,
+            "end": 68
+          },
+          {
+            "name": "ingest",
+            "lineno": 72,
+            "end": 84
+          },
+          {
+            "name": "list_portfolios",
+            "lineno": 88,
+            "end": 92
+          },
+          {
+            "name": "holdings",
+            "lineno": 97,
+            "end": 139
+          },
+          {
+            "name": "reconciliation",
+            "lineno": 144,
+            "end": 150
+          }
+        ],
+        "classes": []
+      },
+      "data": {}
+    },
+    {
+      "id": "models.py",
+      "module": "models",
+      "kind": "file",
+      "symbols": {
+        "functions": [],
+        "classes": [
+          {
+            "name": "Base",
+            "lineno": 9,
+            "end": 10,
+            "methods": []
+          },
+          {
+            "name": "CustodianBank",
+            "lineno": 19,
+            "end": 27,
+            "methods": []
+          },
+          {
+            "name": "Client",
+            "lineno": 30,
+            "end": 41,
+            "methods": []
+          },
+          {
+            "name": "Portfolio",
+            "lineno": 44,
+            "end": 67,
+            "methods": []
+          },
+          {
+            "name": "PortfolioCurrency",
+            "lineno": 70,
+            "end": 81,
+            "methods": []
+          },
+          {
+            "name": "CustodyAccount",
+            "lineno": 84,
+            "end": 98,
+            "methods": []
+          },
+          {
+            "name": "CashAccount",
+            "lineno": 101,
+            "end": 117,
+            "methods": []
+          },
+          {
+            "name": "Security",
+            "lineno": 120,
+            "end": 150,
+            "methods": []
+          },
+          {
+            "name": "SecurityInterestDef",
+            "lineno": 153,
+            "end": 167,
+            "methods": []
+          },
+          {
+            "name": "SecurityFeature",
+            "lineno": 170,
+            "end": 182,
+            "methods": []
+          },
+          {
+            "name": "FxRate",
+            "lineno": 185,
+            "end": 199,
+            "methods": []
+          },
+          {
+            "name": "Position",
+            "lineno": 202,
+            "end": 239,
+            "methods": []
+          },
+          {
+            "name": "CashBalance",
+            "lineno": 242,
+            "end": 263,
+            "methods": []
+          },
+          {
+            "name": "TransactionHeader",
+            "lineno": 266,
+            "end": 295,
+            "methods": []
+          },
+          {
+            "name": "TransactionMovement",
+            "lineno": 298,
+            "end": 326,
+            "methods": []
+          }
+        ]
+      },
+      "data": {}
+    },
+    {
+      "id": "reconciliation.py",
+      "module": "reconciliation",
+      "kind": "file",
+      "symbols": {
+        "functions": [
+          {
+            "name": "_tol",
+            "lineno": 34,
+            "end": 35
+          },
+          {
+            "name": "control_a_leg_balancing",
+            "lineno": 38,
+            "end": 102
+          },
+          {
+            "name": "control_b_valuation",
+            "lineno": 105,
+            "end": 150
+          },
+          {
+            "name": "run_reconciliation",
+            "lineno": 153,
+            "end": 165
+          }
+        ],
+        "classes": []
+      },
+      "data": {}
+    },
+    {
+      "id": "schemas.py",
+      "module": "schemas",
+      "kind": "file",
+      "symbols": {
+        "functions": [],
+        "classes": [
+          {
+            "name": "HealthOut",
+            "lineno": 8,
+            "end": 10,
+            "methods": []
+          },
+          {
+            "name": "HoldingPosition",
+            "lineno": 13,
+            "end": 25,
+            "methods": []
+          },
+          {
+            "name": "HoldingCash",
+            "lineno": 28,
+            "end": 33,
+            "methods": []
+          },
+          {
+            "name": "PortfolioHoldings",
+            "lineno": 36,
+            "end": 43,
+            "methods": []
+          },
+          {
+            "name": "IngestRequest",
+            "lineno": 46,
+            "end": 48,
+            "methods": []
+          },
+          {
+            "name": "IngestOut",
+            "lineno": 51,
+            "end": 54,
+            "methods": []
+          },
+          {
+            "name": "ReconBreak",
+            "lineno": 57,
+            "end": 62,
+            "methods": []
+          },
+          {
+            "name": "ReconResult",
+            "lineno": 65,
+            "end": 68,
+            "methods": []
+          }
+        ]
+      },
+      "data": {}
+    },
+    {
+      "id": "verify_load.py",
+      "module": "verify_load",
+      "kind": "file",
+      "symbols": {
+        "functions": [
+          {
+            "name": "find_files",
+            "lineno": 25,
+            "end": 42
+          },
+          {
+            "name": "main",
+            "lineno": 45,
+            "end": 88
+          }
+        ],
+        "classes": []
+      },
+      "data": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "allocare.py",
+      "to": "models.py",
+      "type": "import",
+      "names": [
+        "CustodianBank",
+        "Client",
+        "Portfolio",
+        "PortfolioCurrency",
+        "CustodyAccount",
+        "CashAccount",
+        "Security",
+        "SecurityInterestDef",
+        "SecurityFeature",
+        "FxRate",
+        "Position",
+        "CashBalance",
+        "TransactionHeader",
+        "TransactionMovement"
+      ],
+      "deferred": true,
+      "lineno": 176
+    },
+    {
+      "from": "database.py",
+      "to": "models.py",
+      "type": "import",
+      "names": [
+        "Base"
+      ],
+      "deferred": false,
+      "lineno": 6
+    },
+    {
+      "from": "main.py",
+      "to": "allocare.py",
+      "type": "import",
+      "names": [
+        "load_corner",
+        "positions_as_of",
+        "balances_as_of"
+      ],
+      "deferred": false,
+      "lineno": 23
+    },
+    {
+      "from": "main.py",
+      "to": "database.py",
+      "type": "import",
+      "names": [
+        "get_db",
+        "init_db",
+        "SessionLocal"
+      ],
+      "deferred": false,
+      "lineno": 21
+    },
+    {
+      "from": "main.py",
+      "to": "models.py",
+      "type": "import",
+      "names": [
+        "Portfolio",
+        "Client"
+      ],
+      "deferred": false,
+      "lineno": 22
+    },
+    {
+      "from": "main.py",
+      "to": "reconciliation.py",
+      "type": "import",
+      "names": [
+        "run_reconciliation"
+      ],
+      "deferred": false,
+      "lineno": 24
+    },
+    {
+      "from": "main.py",
+      "to": "schemas.py",
+      "type": "import",
+      "names": [
+        "schemas"
+      ],
+      "deferred": false,
+      "lineno": 25
+    },
+    {
+      "from": "reconciliation.py",
+      "to": "models.py",
+      "type": "import",
+      "names": [
+        "TransactionHeader",
+        "TransactionMovement",
+        "Position",
+        "Portfolio"
+      ],
+      "deferred": false,
+      "lineno": 29
+    },
+    {
+      "from": "verify_load.py",
+      "to": "allocare.py",
+      "type": "import",
+      "names": [
+        "load_corner",
+        "positions_as_of",
+        "ISIN_RE"
+      ],
+      "deferred": false,
+      "lineno": 22
+    },
+    {
+      "from": "verify_load.py",
+      "to": "models.py",
+      "type": "import",
+      "names": [
+        "Base",
+        "Security",
+        "Position",
+        "CashBalance",
+        "Client",
+        "Portfolio",
+        "TransactionHeader"
+      ],
+      "deferred": false,
+      "lineno": 21
+    }
+  ]
+}

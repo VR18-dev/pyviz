@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 1 file graph</title>
+<style>
+  html, body { margin: 0; height: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  #app { display: flex; height: 100%; }
+  #cy { flex: 1; min-width: 0; background: #14161a; }
+  #panel {
+    width: 320px; background: #1c1f26; color: #d8dce4; overflow-y: auto;
+    border-left: 1px solid #2c313b; padding: 14px 16px; box-sizing: border-box;
+    font-size: 13px; line-height: 1.5;
+  }
+  #panel h2 { font-size: 13px; margin: 0 0 4px; color: #9aa4b2; font-weight: 600; }
+  #panel h3 { font-size: 12px; margin: 14px 0 6px; color: #6f7a8a; text-transform: uppercase; letter-spacing: .04em; }
+  #panel .node-id { color: #e6c07b; word-break: break-all; }
+  #panel ul { list-style: none; padding: 0; margin: 0; }
+  #panel li { padding: 2px 0; border-bottom: 1px solid #23272f; }
+  #panel .sym { color: #9ad0ec; }
+  #panel .meth { color: #b6c2d2; }
+  #panel .lines { color: #6f7a8a; }
+  #panel .hint { color: #6f7a8a; }
+  #panel .names { color: #b6c2d2; word-break: break-all; }
+  #legend { position: absolute; left: 12px; bottom: 12px; background: rgba(28,31,38,.9);
+    color: #9aa4b2; font-size: 11px; padding: 8px 10px; border: 1px solid #2c313b; border-radius: 4px; }
+  #legend span { display: inline-block; margin-right: 12px; }
+  #error { color: #e06c75; padding: 12px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="cy"></div>
+  <div id="panel">
+    <h2>file graph (phase 1)</h2>
+    <div class="hint" id="status">loading...</div>
+    <div id="detail"></div>
+  </div>
+</div>
+<div id="legend">
+  <span><b style="color:#9ad0ec">solid</b> top-of-file import</span>
+  <span><b style="color:#9ad0ec">dashed</b> deferred (mid-file or function-local)</span>
+</div>
+
+<script src="vendor/dagre.min.js"></script>
+<script src="vendor/cytoscape.min.js"></script>
+<script src="vendor/cytoscape-dagre.js"></script>
+<script>
+// Swappable data source. Phase 1 reads a static graph.json (or an inlined
+// window.GRAPH_DATA for the double-click variant). Phase 3 replaces this object
+// with a live socket/SSE source that streams runtime activations; nothing below
+// the source needs to change as long as load() resolves to the same JSON shape.
+function createGraphSource() {
+  return {
+    async load() {
+      if (window.GRAPH_DATA) return window.GRAPH_DATA;
+      const res = await fetch("./graph.json");
+      if (!res.ok) throw new Error("failed to load graph.json: HTTP " + res.status);
+      return res.json();
+    }
+  };
+}
+
+function toElements(graph) {
+  const nodes = graph.nodes.map(n => ({
+    data: { id: n.id, label: n.module || n.id, symbols: n.symbols },
+    classes: "file"
+  }));
+  const edges = graph.edges.map(e => ({
+    data: {
+      id: `${e.from}__${e.to}__${e.lineno}`,
+      source: e.from, target: e.to,
+      names: e.names, deferred: e.deferred, lineno: e.lineno, etype: e.type
+    },
+    // class names are the styling seam: a later phase toggles a "glow" class on
+    // nodes and edges over time without touching this builder.
+    classes: "import" + (e.deferred ? " deferred" : "")
+  }));
+  return nodes.concat(edges);
+}
+
+const STYLE = [
+  { selector: "node.file", style: {
+      "shape": "round-rectangle", "background-color": "#2b3a55",
+      "border-color": "#3f5170", "border-width": 1,
+      "label": "data(label)", "color": "#dce3ee",
+      "font-size": 12, "text-valign": "center", "text-halign": "center",
+      "width": "label", "height": 28, "padding": "8px"
+  }},
+  { selector: "node.file:selected", style: {
+      "border-color": "#e6c07b", "border-width": 2, "background-color": "#3a4a68"
+  }},
+  { selector: "edge.import", style: {
+      "width": 2, "line-color": "#5b6e8c", "target-arrow-color": "#5b6e8c",
+      "target-arrow-shape": "triangle", "curve-style": "bezier", "arrow-scale": 0.9
+  }},
+  { selector: "edge.deferred", style: { "line-style": "dashed", "line-color": "#7f8aa0" }},
+  { selector: "edge:selected", style: { "line-color": "#e6c07b", "target-arrow-color": "#e6c07b" }},
+  // Phase 3 hook. Unused in Phase 1, kept so the glow attaches by class toggle.
+  { selector: ".glow", style: {
+      "border-color": "#6ad08a", "line-color": "#6ad08a",
+      "target-arrow-color": "#6ad08a", "border-width": 3
+  }}
+];
+
+function esc(s) {
+  return String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+}
+
+function showNode(node) {
+  const s = node.data("symbols") || { functions: [], classes: [] };
+  const fns = s.functions || [];
+  const cls = s.classes || [];
+  let html = `<h2>file</h2><div class="node-id">${esc(node.id())}</div>`;
+  html += `<h3>functions (${fns.length})</h3>`;
+  html += fns.length ? "<ul>" + fns.map(f =>
+    `<li><span class="sym">${esc(f.name)}</span> <span class="lines">L${f.lineno}-${f.end}</span></li>`
+  ).join("") + "</ul>" : '<div class="hint">none</div>';
+  html += `<h3>classes (${cls.length})</h3>`;
+  html += cls.length ? "<ul>" + cls.map(c => {
+    const methods = (c.methods || []).map(m => `<span class="meth">${esc(m)}</span>`).join(", ");
+    return `<li><span class="sym">${esc(c.name)}</span> <span class="lines">L${c.lineno}-${c.end}</span>` +
+      (methods ? `<br><span class="lines">methods:</span> ${methods}` : "") + "</li>";
+  }).join("") + "</ul>" : '<div class="hint">none</div>';
+  document.getElementById("detail").innerHTML = html;
+  document.getElementById("status").textContent = "";
+}
+
+function showEdge(edge) {
+  const d = edge.data();
+  const html = `<h2>import edge</h2>` +
+    `<div class="node-id">${esc(d.source)} &rarr; ${esc(d.target)}</div>` +
+    `<h3>kind</h3><div>${esc(d.etype)}, deferred=${d.deferred}, line ${d.lineno}</div>` +
+    `<h3>imported names (${(d.names || []).length})</h3>` +
+    `<div class="names">${(d.names || []).map(esc).join(", ") || "(none)"}</div>`;
+  document.getElementById("detail").innerHTML = html;
+  document.getElementById("status").textContent = "";
+}
+
+async function main() {
+  let graph;
+  try {
+    graph = await createGraphSource().load();
+  } catch (err) {
+    document.getElementById("panel").innerHTML =
+      `<div id="error">${esc(err.message)}<br><br>` +
+      `Serve the folder instead of opening the file directly:<br>` +
+      `<code>python -m http.server</code> then open the printed URL.</div>`;
+    return;
+  }
+
+  cytoscape.use(window.cytoscapeDagre);
+  const cy = cytoscape({
+    container: document.getElementById("cy"),
+    elements: toElements(graph),
+    style: STYLE,
+    layout: { name: "dagre", rankDir: "TB", nodeSep: 40, rankSep: 70, padding: 30 },
+    wheelSensitivity: 0.2
+  });
+
+  cy.on("tap", "node", evt => showNode(evt.target));
+  cy.on("tap", "edge", evt => showEdge(evt.target));
+  cy.on("tap", evt => { if (evt.target === cy) {
+    document.getElementById("detail").innerHTML = "";
+    document.getElementById("status").textContent = "click a file node or an edge";
+  }});
+
+  const m = graph.meta || {};
+  document.getElementById("status").textContent =
+    `${graph.nodes.length} files, ${graph.edges.length} imports. click a node or edge.`;
+  document.title = `phase ${m.phase ?? 1} file graph`;
+}
+
+main();
+</script>
+</body>
+</html>
