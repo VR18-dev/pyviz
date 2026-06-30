@@ -1,0 +1,106 @@
+{
+  "meta": {
+    "project_root": "/mnt/project",
+    "trace_source": "trace_seq.json",
+    "generated_at": "2026-06-29T19:42:59.516743+00:00",
+    "phase": 3,
+    "t0": 1545143813.647,
+    "duration": 857782.081
+  },
+  "streams": [
+    {
+      "id": "876:876",
+      "pid": 876,
+      "tid": 876,
+      "name": "MainThread"
+    }
+  ],
+  "activations": [
+    {
+      "stream": "876:876",
+      "node": "verify_load.py",
+      "t": 0.0,
+      "t_end": 428229.992
+    },
+    {
+      "stream": "876:876",
+      "node": "allocare.py",
+      "t": 428229.992,
+      "t_end": 842486.082
+    },
+    {
+      "stream": "876:876",
+      "node": "verify_load.py",
+      "t": 842486.082,
+      "t_end": 851130.649
+    },
+    {
+      "stream": "876:876",
+      "node": "allocare.py",
+      "t": 851130.649,
+      "t_end": 856498.267
+    },
+    {
+      "stream": "876:876",
+      "node": "verify_load.py",
+      "t": 856498.267,
+      "t_end": 856543.236
+    },
+    {
+      "stream": "876:876",
+      "node": "allocare.py",
+      "t": 856543.236,
+      "t_end": 857599.442
+    },
+    {
+      "stream": "876:876",
+      "node": "verify_load.py",
+      "t": 857599.442,
+      "t_end": 857782.081
+    }
+  ],
+  "transitions": [
+    {
+      "stream": "876:876",
+      "t": 428229.992,
+      "from": "verify_load.py",
+      "to": "allocare.py",
+      "edge": "import"
+    },
+    {
+      "stream": "876:876",
+      "t": 842486.082,
+      "from": "allocare.py",
+      "to": "verify_load.py",
+      "edge": "none"
+    },
+    {
+      "stream": "876:876",
+      "t": 851130.649,
+      "from": "verify_load.py",
+      "to": "allocare.py",
+      "edge": "import"
+    },
+    {
+      "stream": "876:876",
+      "t": 856498.267,
+      "from": "allocare.py",
+      "to": "verify_load.py",
+      "edge": "none"
+    },
+    {
+      "stream": "876:876",
+      "t": 856543.236,
+      "from": "verify_load.py",
+      "to": "allocare.py",
+      "edge": "import"
+    },
+    {
+      "stream": "876:876",
+      "t": 857599.442,
+      "from": "allocare.py",
+      "to": "verify_load.py",
+      "edge": "none"
+    }
+  ]
+}

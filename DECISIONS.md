@@ -4,7 +4,7 @@ Shared source of truth for the code-visualization tool. Chats in this project
 cannot see each other, so this file carries the decisions. Read it at the start
 of a chat. Update it at the end.
 
-Last updated: 2026-06-29 (Phase 2 build chat: schema pass + schema view built and verified).
+Last updated: 2026-06-29 (Phase 3 build chat: runtime glow built and verified, replay from a real viztracer trace).
 
 ---
 
@@ -485,6 +485,200 @@ app script passes node --check, and the toggle and click handlers are wired.
 
 ---
 
+## Phase 3 build results (2026-06-29)
+
+Phase 3 is built and verified against /mnt/project. This is the runtime half: it
+animates a glow over the Phase 1/2 static graph, driven by a real viztracer trace
+of the target program. It is replay, not live (see below). It is purely additive:
+graph.json is byte-identical to the committed Phase 2 file (sha256
+e1d9c297...3252678), and Phase 1/2 verifiers still pass on the same graph. The
+static graph and the runtime stream stay separate files joined only by node id.
+
+The static-versus-runtime line, kept explicit through the whole project, is now
+real in code: Phases 1 and 2 read source with ast and never run it; Phase 3 never
+parses source at all. It consumes an execution trace produced by actually running
+the program, reduces it to file-level activity, and the front-end replays that
+over the graph the static passes built. The two engines meet at exactly one
+contract: the node id.
+
+### What was built
+
+- trace_reducer.py. Streams a viztracer Chrome-trace JSON with ijson (the traces
+  are tens to hundreds of MB, too big to json.load). Parses each event name of the
+  form `func (/abs/path:line)`, drops events with no path, strips the graph's
+  meta.project_root off the absolute path with os.path.relpath to recover the same
+  root-relative POSIX id the static graph uses, and keeps only paths that match a
+  kind=file node in the graph. Groups surviving events by (pid, tid). Per group it
+  computes the deepest open project frame at each instant (library frames are
+  transparent, so a project file that has called into SQLAlchemy stays lit through
+  that library work), collapses contiguous same-file spans, and normalizes all
+  timestamps against a single t0. Emits activations, transitions, and streams. If
+  zero events join the graph it exits nonzero with a stderr message rather than
+  emit an empty glow. reduce_trace(trace_path, graph)->dict is importable; the CLI
+  is `trace_reducer.py TRACE --graph GRAPH -o OUT` (graph is a flag, not
+  positional).
+- concurrent_demo.py. A deliberate concurrency fixture so the split/rejoin path is
+  exercised, not just sequential flow. Two worker threads loop until a shared
+  wall-clock deadline (WORK_SECONDS) so their overlap is structural, not dependent
+  on a race: worker-allocare loops allocare.map_asset_class, worker-recon loops
+  reconciliation._tol, and main calls allocare.map_asset_class before the workers
+  start and again after they join. An earlier fixed-iteration-count version flaked
+  because the two workers do unequal work per iteration; the shared-deadline design
+  fixed that and the split is now reproducible across runs.
+- verify_phase3.py. Imports reduce_trace. Takes either a prebuilt --runtime
+  runtime.json or a raw --trace (which it reduces first), plus --graph and a --mode
+  of auto|sequential|concurrent (auto: one stream means sequential, more means
+  concurrent). Universal checks: every activation node is a graph file node, each
+  stream id is pid:tid, spans are time-ordered and positive, transitions reference
+  graph nodes and carry import or none. It bakes the real verified shapes, not the
+  orchestration prompt's predicted numbers (which were wrong, see below).
+- index.html extended. Adds a fourth toolbar view, runtime, alongside files /
+  schema / both. createTraceSource() reads window.RUNTIME_DATA or fetches
+  ./runtime.json, mirroring createGraphSource() so a live socket/SSE source can
+  replace it later without touching the renderer. createPlayer(cy, runtime) adds a
+  scrubber (play/pause, seek, a clock readout, a speed select defaulting to 0.1x
+  because the trace is microsecond-dense) and a per-stream colour legend. The glow
+  is pure CSS class toggling: a per-stream colour palette (s0..s7) is generated
+  into the cytoscape style as node.glow.sN / edge.glow.sN, and the player toggles
+  those classes over time. It binary-searches each stream's activation spans for
+  the active slice, paints the active file nodes, and pulses import-edge
+  transitions; a requestAnimationFrame loop advances trace time by wall time times
+  speed. Entering runtime hides the table/schema elements and lays the file graph
+  out with dagre; leaving it stops playback, clears the glow, and restores the
+  static legend. Phase 1 and Phase 2 views and their click handlers are untouched.
+- make_inline.py extended with an optional --runtime so index_inline.html can
+  carry window.RUNTIME_DATA next to window.GRAPH_DATA, for file:// double-click
+  viewing of the glow with no server.
+- runtime.json. The shipped sample timeline (sequential, see below).
+
+### Verified run output
+
+Sequential (the shipped runtime.json), verify_phase3.py --runtime runtime.json
+--graph graph.json --mode sequential:
+
+    PHASE 3 VERIFY: OK
+    - one MainThread stream
+    - touched == {verify_load.py, allocare.py}, first node verify_load.py
+    - 7 segments, strict alternation
+      verify_load -> allocare -> verify_load -> allocare -> verify_load
+      -> allocare -> verify_load
+    - 3 verify_load.py -> allocare.py transitions tagged "import"
+      (allocare -> verify_load is tagged "none", correct: allocare does not
+       import verify_load)
+
+Concurrent (full pipeline, reduce then verify), verify_phase3.py --trace
+trace_conc.json --graph graph_local.json --mode concurrent:
+
+    PHASE 3 VERIFY: OK
+    - 3 streams: MainThread, Dummy-1, Dummy-2
+    - split: at t~469174us Dummy-2:reconciliation.py || Dummy-1:allocare.py
+      active on different files at the same instant
+    - rejoin: <= 1 stream active at the final instant (MainThread); worker
+      streams cleared
+
+The concurrent trace is 85MB / ~459k events; reduced it is 3 streams and ~213k
+activations. The overlap window measured ~50ms on one run and ~46ms on an
+independent rerun, so the split is reproducible, not a fluke of one capture.
+
+### The prompt's predicted numbers were wrong; here is the real shape
+
+The orchestration prompt predicted the sequential run would reduce to 2 activation
+segments. The real reduction is 7, because verify_load.py calls into allocare.py,
+returns to its own frames, and calls in again several times; each return to
+verify_load's own deepest frame is a real segment. 7 is correct and 2 was a
+guess. The verifier asserts the real 7-segment alternation, not the predicted 2.
+
+### runtime.json contract (the Phase 3 addition to the data model)
+
+A separate file from graph.json, joined only by node id:
+
+```
+{
+  "meta": { "project_root": "...", "trace_source": "...", "generated_at": "...",
+            "phase": 3, "t0": <us>, "duration": <us> },
+  "streams":     [ { "id": "pid:tid", "pid": 731, "tid": 1, "name": "MainThread" } ],
+  "activations": [ { "stream": "731:1", "node": "allocare.py",
+                     "t": <us from t0>, "t_end": <us from t0> } ],
+  "transitions": [ { "stream": "731:1", "t": <us>, "from": "verify_load.py",
+                     "to": "allocare.py", "edge": "import" } ]
+}
+```
+
+- Node ids are the same project-root-relative POSIX paths as graph.json, so an
+  activation lands on the exact static node. This is the load-bearing join the
+  whole project was designed around, now validated end to end on a real trace.
+- A transition's edge is "import" only if a static import edge from->to exists in
+  the graph, else "none". The pulse animation fires only on real import edges; the
+  reducer reuses the Phase 1 import edges to decide this.
+- Stream id is pid:tid so threads, asyncio tasks shown as threads, and separate
+  processes all get distinct streams without a new field.
+- runtime.json is read through the swappable createTraceSource() seam, the live
+  socket replacing the static file later.
+
+### Build-time decisions
+
+- Deepest open project frame is the glow rule. At each instant a stream lights the
+  innermost project file on its call stack; library frames are transparent. A file
+  that has delegated into a library stays lit through that library work, which is
+  what makes the glow read as "this file is doing something now" at file
+  granularity. One file lit per stream per instant; co-resident project frames
+  lower on the stack are not separately lit, by design (it reads clearly).
+- Replay, not live. Phase 3 ships as replay from a reduced trace file. The
+  renderer reads runtime.json through the same swappable-source pattern as the
+  static graph, so a live stream can replace the file with no renderer change. The
+  seam is kept; live is explicitly not built (it is the next thing, not this).
+- Edge tagging reuses Phase 1 import edges. A file-to-file transition is "import"
+  iff that import edge exists statically, else "none". No new structural source.
+- The reducer never parses source. It only consumes a trace and a prebuilt graph.
+  Static and runtime stay different engines that meet only at the node id.
+
+### Empirical viztracer findings (load-bearing, these shaped the capture)
+
+- A raw trace with no flags is ~184MB / ~1M events on this target and the circular
+  buffer overflows, losing early data. Capture must be constrained.
+- --include_files on Python 3.12 (sys.monitoring backend) drops all non-main
+  threads. Verified directly: with it on, the worker threads vanish from the
+  trace. So concurrent capture must NOT use --include_files; it accepts a larger
+  trace and filters at reduce time. Single-thread sequential capture safely uses
+  --include_files to get a small clean trace.
+- The shipped sequential sample was traced at /mnt/project on purpose. verify_load
+  uses in-memory SQLite, writes nothing to disk, and does not import the
+  file-based database.py, so it runs read-only against the mount and its event
+  paths strip to ids that match the committed graph.json directly. That is why the
+  shipped runtime.json joins the shipped graph.json with no extra step.
+
+### Honest nuances (not bugs)
+
+- In the concurrent trace MainThread shows models.py active for ~286ms at import
+  time. That is the deepest-frame rule working as intended: models.py's own
+  module-body frame is on the stack while SQLAlchemy builds its mappers, and
+  library frames are transparent, so models.py stays lit through it. The "files
+  that only delegate to a library stay dark" property is about call-time
+  delegation (database.py, main.py, schemas.py, reconciliation.py never run their
+  own frames in the sequential run and stay dark there), not about import-time
+  module execution. Different thing, documented so it is not mistaken for a leak.
+- viztracer labels the worker threads Dummy-1 and Dummy-2; the name= passed to
+  threading.Thread does not propagate to viztracer's stream label. A known
+  viztracer quirk, not our bug. Dummy-1 is the allocare worker, Dummy-2 the
+  reconciliation worker.
+
+### Known limitations (Phase 3)
+
+- Replay only. Live streaming is a documented seam (createTraceSource), not built.
+- Concurrent capture cannot use --include_files on 3.12 sys.monitoring without
+  losing threads, so it pays a larger trace and filters at reduce time.
+- One file lit per stream per instant (deepest project frame); co-resident project
+  frames lower on the same stack are not separately shown. By design.
+- asyncio is not exercised. concurrent_demo uses threads. viztracer's --log_async
+  (tasks shown as threads) should map onto the same stream model, but that is noted
+  for later, not validated here.
+- Browser canvas paint is unverified headlessly, as in Phases 1 and 2. The glow
+  animation must be eyeballed by serving index.html or opening index_inline.html.
+  Everything up to the paint (reduction, the runtime.json contract, the player's
+  active-slice maths) is verified in code.
+
+---
+
 ## Future-proofing decisions (so Phases 2 and 3 attach cleanly)
 
 - Node id = project-root-relative POSIX path. (Phase 3 join key.)
@@ -503,14 +697,21 @@ app script passes node --check, and the toggle and click handlers are wired.
 
 ## Open questions / risks
 
-- The glow carries the most technical risk, and it lives entirely on the
-  static-to-runtime join. The join is direct by design (relative path), but it is
-  unvalidated end to end until Phase 3.
-- viztracer's asyncio view benefits from `--log_async` (tasks shown as threads).
-  Worth checking how that maps to the split/rejoin model before Phase 3.
-- Layout stability across re-parses matters once the glow animates over the
-  graph; a jumpy layout would make the animation unreadable. Decide on a stable
-  layout (seeded fcose or dagre) when Phase 1 rendering is built.
+- The static-to-runtime join is now validated end to end: a real viztracer trace
+  reduced to root-relative ids lands on the right graph nodes, sequential and
+  concurrent. The remaining risk is the browser paint itself, which is unverified
+  headlessly; the glow must be eyeballed once by serving the page.
+- Live streaming is the real next step and is unbuilt. The seam (createTraceSource)
+  is in place, but a live socket/SSE source, incremental reduction as events
+  arrive, and layout stability while the glow animates are all untested. Replay
+  sidesteps them; live will not.
+- asyncio is not exercised. concurrent_demo uses threads. viztracer's `--log_async`
+  shows tasks as threads, which should map onto the pid:tid stream model, but the
+  split/rejoin shape for real async is unvalidated.
+- Layout stability across re-parses matters once the glow animates. The shipped
+  pages use dagre, which is deterministic for a fixed graph; a re-parse that
+  changes the node set could still jump. Not a problem at this size, noted for when
+  the graph grows.
 
 ---
 

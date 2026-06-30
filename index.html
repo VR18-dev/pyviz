@@ -7,7 +7,7 @@
 <style>
   html, body { margin: 0; height: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   #app { display: flex; height: 100%; }
-  #cy { flex: 1; min-width: 0; background: #14161a; }
+  #cy { flex: 1; min-width: 0; background: #14161a; position: relative; }
   #panel {
     width: 340px; background: #1c1f26; color: #d8dce4; overflow-y: auto;
     border-left: 1px solid #2c313b; padding: 14px 16px; box-sizing: border-box;
@@ -36,11 +36,64 @@
     color: #9aa4b2; font-size: 11px; padding: 8px 10px; border: 1px solid #2c313b; border-radius: 4px; }
   #legend div { margin: 2px 0; }
   #error { color: #e06c75; padding: 12px; }
+
+  /* Phase 3 runtime controls: hidden unless the runtime view is active. */
+  #runtime-controls {
+    position: absolute; left: 50%; transform: translateX(-50%); bottom: 14px;
+    display: none; align-items: center; gap: 10px;
+    background: rgba(28,31,38,.95); border: 1px solid #2c313b; border-radius: 6px;
+    padding: 8px 12px; color: #b6c2d2; font-size: 12px; max-width: 80%;
+  }
+  #runtime-controls.show { display: flex; }
+  #runtime-controls button {
+    font: inherit; font-size: 12px; color: #e6eefc; background: #2b3a55;
+    border: 1px solid #3f5170; border-radius: 3px; padding: 3px 10px; cursor: pointer;
+  }
+  #runtime-controls select {
+    font: inherit; font-size: 12px; color: #b6c2d2; background: #232833;
+    border: 1px solid #2c313b; border-radius: 3px; padding: 2px 4px;
+  }
+  #seek { width: 320px; accent-color: #6ad08a; }
+  #clock { font-variant-numeric: tabular-nums; color: #9aa4b2; min-width: 92px; }
+  #runtime-legend {
+    position: absolute; right: 12px; bottom: 12px; display: none;
+    background: rgba(28,31,38,.95); border: 1px solid #2c313b; border-radius: 4px;
+    padding: 8px 10px; color: #9aa4b2; font-size: 11px;
+  }
+  #runtime-legend.show { display: block; }
+  #runtime-legend .row { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+  #runtime-legend .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+  /* The Phase 3 glow itself is a Cytoscape style (see the STYLE array below),
+     applied by toggling .glow and per-stream .sN classes on graph elements over
+     time. Nothing about the static render changes. */
 </style>
 </head>
 <body>
 <div id="app">
-  <div id="cy"></div>
+  <div id="cy">
+    <div id="legend">
+      <div><b style="color:#5b6e8c">solid blue</b> import &nbsp; <b style="color:#7f8aa0">dashed</b> deferred import</div>
+      <div><b style="color:#c98a3a">solid amber</b> foreign key &nbsp; <b style="color:#5aa0a0">dotted teal</b> uses table</div>
+      <div><b style="color:#2b3a55">box</b> file &nbsp; <b style="color:#6a4fb0">barrel</b> table</div>
+    </div>
+    <div id="runtime-controls">
+      <button id="playpause">play</button>
+      <input id="seek" type="range" min="0" max="1000" value="0" step="1">
+      <span id="clock">0.0 / 0.0 ms</span>
+      <label>speed
+        <select id="speed">
+          <option value="0.05">0.05x</option>
+          <option value="0.1" selected>0.1x</option>
+          <option value="0.25">0.25x</option>
+          <option value="0.5">0.5x</option>
+          <option value="1">1x</option>
+          <option value="2">2x</option>
+        </select>
+      </label>
+    </div>
+    <div id="runtime-legend"></div>
+  </div>
   <div id="panel">
     <h2>pyviz graph</h2>
     <div id="toolbar">
@@ -48,15 +101,11 @@
       <button data-view="files">files</button>
       <button data-view="schema">schema</button>
       <button data-view="both">both</button>
+      <button data-view="runtime">runtime</button>
     </div>
     <div class="hint" id="status">loading...</div>
     <div id="detail"></div>
   </div>
-</div>
-<div id="legend">
-  <div><b style="color:#5b6e8c">solid blue</b> import &nbsp; <b style="color:#7f8aa0">dashed</b> deferred import</div>
-  <div><b style="color:#c98a3a">solid amber</b> foreign key &nbsp; <b style="color:#5aa0a0">dotted teal</b> uses table</div>
-  <div><b style="color:#2b3a55">box</b> file &nbsp; <b style="color:#6a4fb0">barrel</b> table</div>
 </div>
 
 <script src="vendor/dagre.min.js"></script>
@@ -73,6 +122,22 @@ function createGraphSource() {
       if (window.GRAPH_DATA) return window.GRAPH_DATA;
       const res = await fetch("./graph.json");
       if (!res.ok) throw new Error("failed to load graph.json: HTTP " + res.status);
+      return res.json();
+    }
+  };
+}
+
+// Second swappable source, same pattern, for the runtime glow. Today it loads a
+// static runtime.json (or an inlined window.RUNTIME_DATA). Later this is the seam
+// where a live trace stream plugs in: replace load() with a socket/SSE reader
+// that yields the same {meta, streams, activations, transitions} shape and the
+// player below does not change.
+function createTraceSource() {
+  return {
+    async load() {
+      if (window.RUNTIME_DATA) return window.RUNTIME_DATA;
+      const res = await fetch("./runtime.json");
+      if (!res.ok) throw new Error("failed to load runtime.json: HTTP " + res.status);
       return res.json();
     }
   };
@@ -112,6 +177,10 @@ function toElements(graph) {
   return nodes.concat(edges);
 }
 
+// per-stream glow palette. index 0..7, then wrap.
+const GLOW_COLORS = ["#6ad08a", "#e6c07b", "#9ad0ec", "#d08ac0",
+                     "#c98a3a", "#8a9ad0", "#d0c06a", "#6ad0c0"];
+
 const STYLE = [
   { selector: "node.file", style: {
       "shape": "round-rectangle", "background-color": "#2b3a55",
@@ -149,12 +218,21 @@ const STYLE = [
   }},
   { selector: "edge:selected", style: { "line-color": "#e6c07b", "target-arrow-color": "#e6c07b" }},
   { selector: ".hidden", style: { "display": "none" }},
-  // Phase 3 hook. Unused now, kept so the glow attaches by class toggle.
-  { selector: ".glow", style: {
-      "border-color": "#6ad08a", "line-color": "#6ad08a",
-      "target-arrow-color": "#6ad08a", "border-width": 3
+  // Phase 3 glow. A node or edge with .glow lights up; a parallel .sN class sets
+  // the per-stream color. Driven entirely by class toggling from the player.
+  { selector: "node.glow", style: {
+      "border-color": "#6ad08a", "border-width": 4,
+      "background-blacken": -0.2
+  }},
+  { selector: "edge.glow", style: {
+      "width": 5, "line-color": "#6ad08a", "target-arrow-color": "#6ad08a"
   }}
 ];
+// generate per-stream color overrides s0..s7 for both nodes and edges.
+GLOW_COLORS.forEach((c, i) => {
+  STYLE.push({ selector: `node.glow.s${i}`, style: { "border-color": c }});
+  STYLE.push({ selector: `edge.glow.s${i}`, style: { "line-color": c, "target-arrow-color": c }});
+});
 
 const LAYOUT = { name: "dagre", rankDir: "TB", nodeSep: 40, rankSep: 70, padding: 30 };
 
@@ -224,6 +302,196 @@ function setDetail(html) {
   document.getElementById("status").textContent = "";
 }
 
+// ---- Phase 3 runtime player ------------------------------------------------
+// Replays a reduced runtime.json over the static file nodes. All visual state is
+// CSS classes toggled on nodes and edges; the static graph render is untouched.
+function createPlayer(cy, runtime) {
+  const dur = (runtime.meta && runtime.meta.duration) || 0;
+  // assign each stream a stable color index and pre-sort its activations.
+  const streams = runtime.streams.map((s, i) => ({ ...s, idx: i % GLOW_COLORS.length }));
+  const idxById = Object.fromEntries(streams.map(s => [s.id, s.idx]));
+  const byStream = {};
+  for (const s of streams) byStream[s.id] = [];
+  for (const a of runtime.activations) {
+    if (byStream[a.stream]) byStream[a.stream].push(a);
+  }
+  for (const id in byStream) byStream[id].sort((x, y) => x.t - y.t);
+  // import transitions only; these are the ones that pulse an edge.
+  const importTransitions = (runtime.transitions || [])
+    .filter(t => t.edge === "import")
+    .sort((x, y) => x.t - y.t);
+
+  // per-stream t_end array (ascending, since activations partition the timeline)
+  // for binary search of the slice [lo, hi].
+  const endsByStream = {};
+  for (const id in byStream) endsByStream[id] = byStream[id].map(a => a.t_end);
+
+  function lowerBound(arr, v) {
+    let lo = 0, hi = arr.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < v) lo = m + 1; else hi = m; }
+    return lo;
+  }
+
+  // nodes active in the time slice [lo, hi], with their stream color index.
+  function activeInSlice(lo, hi) {
+    const hits = new Map(); // node -> min stream idx (deterministic color)
+    for (const s of streams) {
+      const acts = byStream[s.id], ends = endsByStream[s.id];
+      let i = lowerBound(ends, lo); // first activation whose t_end >= lo
+      for (; i < acts.length; i++) {
+        const a = acts[i];
+        if (a.t > hi) break;        // past the slice
+        if (a.t_end >= lo && a.t <= hi) {
+          const cur = hits.get(a.node);
+          if (cur === undefined || s.idx < cur) hits.set(a.node, s.idx);
+        }
+      }
+    }
+    return hits;
+  }
+
+  const PULSE_MS = 320;
+  let pulses = [];          // {ele, idx, until}
+  let playing = false, T = 0, prevT = 0, speed = 0.1, lastWall = 0, raf = 0;
+
+  function clearGlow() {
+    cy.batch(() => {
+      cy.elements(".glow").removeClass("glow");
+      GLOW_COLORS.forEach((_, i) => cy.elements(".s" + i).removeClass("s" + i));
+    });
+    pulses = [];
+  }
+
+  function paintNodes(lo, hi) {
+    const hits = activeInSlice(lo, hi);
+    cy.batch(() => {
+      // clear node glow, keep live edge pulses
+      cy.nodes(".glow").forEach(n => {
+        n.removeClass("glow");
+        GLOW_COLORS.forEach((_, i) => n.removeClass("s" + i));
+      });
+      hits.forEach((idx, node) => {
+        const n = cy.getElementById(node);
+        if (n.nonempty()) n.addClass("glow").addClass("s" + idx);
+      });
+    });
+  }
+
+  function firePulses(lo, hi) {
+    // pulse import edges whose transition time falls in (lo, hi].
+    let i = lowerBound(importTransitions.map(t => t.t), lo);
+    for (; i < importTransitions.length; i++) {
+      const tr = importTransitions[i];
+      if (tr.t > hi) break;
+      if (tr.t <= lo) continue;
+      const idx = idxById[tr.stream] ?? 0;
+      const ele = cy.edges(`.import[source="${tr.from}"][target="${tr.to}"]`);
+      if (ele.nonempty()) {
+        ele.addClass("glow").addClass("s" + idx);
+        pulses.push({ ele, idx, until: performance.now() + PULSE_MS });
+      }
+    }
+  }
+
+  function expirePulses(now) {
+    if (!pulses.length) return;
+    const live = [];
+    cy.batch(() => {
+      for (const p of pulses) {
+        if (now >= p.until) {
+          p.ele.removeClass("glow").removeClass("s" + p.idx);
+        } else {
+          live.push(p);
+        }
+      }
+    });
+    pulses = live;
+  }
+
+  const seek = document.getElementById("seek");
+  const clock = document.getElementById("clock");
+  const playBtn = document.getElementById("playpause");
+  const speedSel = document.getElementById("speed");
+
+  function fmt(us) { return (us / 1000).toFixed(1); }
+  function updateClock() {
+    clock.textContent = `${fmt(T)} / ${fmt(dur)} ms`;
+    seek.value = dur ? String(Math.round((T / dur) * 1000)) : "0";
+  }
+
+  // render one frame for the slice [lo, hi]; hi is the current playhead.
+  function render(lo, hi) {
+    paintNodes(lo, hi);
+    firePulses(lo, hi);
+    expirePulses(performance.now());
+    updateClock();
+  }
+
+  function frame(now) {
+    if (!playing) return;
+    if (lastWall) T += (now - lastWall) * 1000 * speed; // wall ms -> trace us
+    lastWall = now;
+    if (T >= dur) {
+      T = dur; render(prevT, T); prevT = T;
+      stop(); return;
+    }
+    render(prevT, T);
+    prevT = T;
+    raf = requestAnimationFrame(frame);
+  }
+
+  function play() {
+    if (playing || dur <= 0) return;
+    if (T >= dur) { T = 0; prevT = 0; }
+    playing = true; lastWall = 0; playBtn.textContent = "pause";
+    raf = requestAnimationFrame(frame);
+  }
+  function stop() {
+    playing = false; playBtn.textContent = "play";
+    if (raf) cancelAnimationFrame(raf), raf = 0;
+  }
+  function toggle() { playing ? stop() : play(); }
+
+  // scrubbing: jump the playhead, point-sample that instant.
+  seek.addEventListener("input", () => {
+    stop();
+    T = dur * (Number(seek.value) / 1000);
+    prevT = T;
+    render(T, T);
+  });
+  speedSel.addEventListener("change", () => { speed = Number(speedSel.value); });
+  playBtn.addEventListener("click", toggle);
+  speed = Number(speedSel.value);
+
+  function buildLegend() {
+    const el = document.getElementById("runtime-legend");
+    el.innerHTML = "<div style='color:#6f7a8a;margin-bottom:4px'>streams</div>" +
+      streams.map(s =>
+        `<div class="row"><span class="swatch" style="background:${GLOW_COLORS[s.idx]}"></span>` +
+        `${esc(s.name)} <span style="color:#6f7a8a">(${esc(s.id)})</span></div>`
+      ).join("");
+  }
+
+  return {
+    enter() {
+      buildLegend();
+      document.getElementById("runtime-controls").classList.add("show");
+      document.getElementById("runtime-legend").classList.add("show");
+      document.getElementById("legend").style.display = "none";
+      T = 0; prevT = 0; render(0, 0);
+      document.getElementById("status").textContent =
+        `runtime replay: ${streams.length} stream(s), ${fmt(dur)} ms. press play.`;
+    },
+    leave() {
+      stop();
+      clearGlow();
+      document.getElementById("runtime-controls").classList.remove("show");
+      document.getElementById("runtime-legend").classList.remove("show");
+      document.getElementById("legend").style.display = "";
+    }
+  };
+}
+
 async function main() {
   let graph;
   try {
@@ -250,7 +518,18 @@ async function main() {
     graph.edges.filter(e => e.type === "uses_table").map(e => e.from)
   );
 
-  function applyView(view) {
+  let player = null;       // lazily built on first runtime entry
+  let runtimeData = null;
+  let currentView = "both";
+
+  async function ensurePlayer() {
+    if (player) return player;
+    runtimeData = await createTraceSource().load();
+    player = createPlayer(cy, runtimeData);
+    return player;
+  }
+
+  function applyStaticView(view) {
     cy.batch(() => {
       cy.elements().removeClass("hidden");
       if (view === "files") {
@@ -260,12 +539,39 @@ async function main() {
         cy.nodes(".file").forEach(n => {
           if (!schemaFiles.has(n.id())) n.addClass("hidden");
         });
+      } else if (view === "runtime") {
+        // runtime glow rides the file/import graph: same elements as files view.
+        cy.elements("node.table, edge.foreign_key, edge.uses_table").addClass("hidden");
       }
       // both: nothing hidden
     });
     cy.elements().not(".hidden").layout(LAYOUT).run();
+  }
+
+  async function applyView(view) {
+    const prev = currentView;
+    if (prev === "runtime" && view !== "runtime" && player) player.leave();
+    currentView = view;
+
     document.querySelectorAll("#toolbar button").forEach(b =>
       b.classList.toggle("active", b.dataset.view === view));
+
+    if (view === "runtime") {
+      try {
+        const p = await ensurePlayer();
+        applyStaticView("runtime");
+        p.enter();
+      } catch (err) {
+        applyStaticView("runtime");
+        document.getElementById("detail").innerHTML =
+          `<div id="error">no runtime.json yet.<br><br>${esc(err.message)}<br><br>` +
+          `Generate one: trace your program under viztracer, then<br>` +
+          `<code>python trace_reducer.py trace.json --graph graph.json -o runtime.json</code></div>`;
+        document.getElementById("status").textContent = "";
+      }
+      return;
+    }
+    applyStaticView(view);
   }
 
   document.querySelectorAll("#toolbar button").forEach(b =>
